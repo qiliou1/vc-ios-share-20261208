@@ -1,0 +1,2068 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>VoiceCursor iOS · 架构理解、质量治理与技术深挖总览（2026-12-08）</title>
+<meta name="robots" content="noindex, nofollow"/>
+<style>
+  :root {
+    --background: #f8fafc;
+    --foreground: #0f172a;
+    --muted-foreground: #475569;
+    --card: #ffffff;
+    --secondary: #f1f5f9;
+    --border: #e2e8f0;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --accent-surface: rgba(37, 99, 235, 0.08);
+    --success: #16a34a;
+    --warning: #d97706;
+    --warning-surface: rgba(217, 119, 6, 0.10);
+    --destructive: #dc2626;
+    --destructive-surface: rgba(220, 38, 38, 0.08);
+    --chart-4: #7c3aed;
+    --code-background: rgba(148, 163, 184, 0.18);
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --background: #0b0f17;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --card: #131926;
+      --secondary: #1b2436;
+      --border: #263248;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --accent-surface: rgba(59, 130, 246, 0.14);
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --warning-surface: rgba(245, 158, 11, 0.14);
+      --destructive: #ef4444;
+      --destructive-surface: rgba(239, 68, 68, 0.14);
+      --chart-4: #a78bfa;
+      --code-background: rgba(148, 163, 184, 0.18);
+    }
+  }
+  :root[data-theme="dark"] {
+    --background: #0b0f17;
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --card: #131926;
+    --secondary: #1b2436;
+    --border: #263248;
+    --primary: #3b82f6;
+    --primary-foreground: #ffffff;
+    --accent-surface: rgba(59, 130, 246, 0.14);
+    --success: #22c55e;
+    --warning: #f59e0b;
+    --warning-surface: rgba(245, 158, 11, 0.14);
+    --destructive: #ef4444;
+    --destructive-surface: rgba(239, 68, 68, 0.14);
+    --chart-4: #a78bfa;
+    --code-background: rgba(148, 163, 184, 0.18);
+  }
+  body { background: var(--background); padding: 20px 18px 44px; }
+</style>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif);
+    color: var(--foreground, #0f172a);
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 4px 0 18px; }
+
+  /* Header */
+  .hero {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 12px;
+  }
+  .hero-title { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+  .hero-sub { font-size: 12.5px; color: var(--muted-foreground, #64748b); margin-top: 2px; }
+  .hero-actions { display: flex; align-items: center; gap: 6px; }
+  .pill {
+    display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; white-space: nowrap;
+    border: 1px solid var(--border, #cbd5e1); background: var(--secondary, #f1f5f9);
+    color: var(--foreground, #0f172a);
+  }
+  .pill.blue { background: var(--accent-surface, rgba(37,99,235,0.1)); border-color: var(--primary, #2563eb); color: var(--primary, #2563eb); }
+  .pill.green { background: rgba(22,163,74,0.12); border-color: var(--success, #16a34a); color: var(--success, #15803d); }
+  .pill.amber { background: var(--warning-surface, rgba(217,119,6,0.12)); border-color: var(--warning, #d97706); color: var(--warning, #b45309); }
+  .pill.red { background: var(--destructive-surface, rgba(220,38,38,0.12)); border-color: var(--destructive, #dc2626); color: var(--destructive, #dc2626); }
+
+  .btn-print {
+    padding: 5px 11px; border-radius: 8px; border: 1px solid var(--border, #cbd5e1);
+    background: var(--card, #fff); color: var(--foreground, #0f172a);
+    font-size: 11.5px; font-weight: 700; cursor: pointer;
+  }
+  .btn-print:hover { border-color: var(--primary, #2563eb); color: var(--primary, #2563eb); }
+  .btn-print.active { background: var(--primary, #2563eb); color: var(--primary-foreground, #fff); border-color: var(--primary, #2563eb); }
+
+  /* 4-Tab Bar */
+  .tabs {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+    padding: 5px; border-radius: 12px;
+    background: var(--secondary, #f1f5f9); border: 1px solid var(--border, #e2e8f0);
+    margin-bottom: 14px;
+  }
+  .tab {
+    border: 1px solid transparent; background: transparent;
+    color: var(--muted-foreground, #475569);
+    font-size: 12.2px; font-weight: 700; padding: 9px 6px; border-radius: 8px;
+    cursor: pointer; text-align: center; transition: 0.15s;
+  }
+  .tab:hover { color: var(--foreground, #0f172a); }
+  .tab.active {
+    background: var(--card, #fff); color: var(--primary, #2563eb);
+    border-color: var(--border, #cbd5e1); box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  .tab small { display: block; font-size: 10px; font-weight: 500; opacity: 0.8; margin-top: 1px; }
+
+  /* Panels */
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .show-all .panel { display: block; margin-bottom: 16px; }
+
+  /* Subview switcher inside a tab */
+  .subbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    margin-bottom: 13px; padding: 5px; border-radius: 10px;
+    background: var(--secondary, #f1f5f9); border: 1px solid var(--border, #e2e8f0);
+  }
+  .subbtn {
+    flex: 1; min-width: 180px; border: 1px solid transparent; background: transparent;
+    color: var(--muted-foreground, #475569); font-size: 12px; font-weight: 700;
+    padding: 7px 10px; border-radius: 7px; cursor: pointer; text-align: center; transition: 0.15s;
+  }
+  .subbtn:hover { color: var(--foreground, #0f172a); }
+  .subbtn.active {
+    background: var(--card, #fff); color: var(--primary, #2563eb);
+    border-color: var(--border, #cbd5e1); box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+  }
+  .subview { display: none; }
+  .subview.active { display: block; }
+  .show-all .subview { display: block; margin-top: 12px; }
+
+  /* Card */
+  .card {
+    background: var(--card, #fff); border: 1px solid var(--border, #e2e8f0);
+    border-radius: var(--radius, 12px); padding: 16px; margin-bottom: 12px;
+  }
+  .card-head {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: 8px; margin-bottom: 12px;
+  }
+  .card-title { margin: 0; font-size: 15.5px; font-weight: 800; letter-spacing: -0.01em; }
+  .card-sub { font-size: 12px; color: var(--muted-foreground, #64748b); }
+
+  /* Callout banner */
+  .tldr {
+    padding: 11px 14px; border-radius: 10px; margin-bottom: 14px;
+    font-size: 13px; line-height: 1.6;
+    background: var(--accent-surface, rgba(37,99,235,0.07));
+    border: 1px solid var(--border, #cbd5e1);
+    border-left: 4px solid var(--primary, #2563eb);
+  }
+  .tldr.green { background: rgba(22,163,74,0.08); border-left-color: var(--success, #16a34a); }
+  .tldr.amber { background: var(--warning-surface, rgba(217,119,6,0.09)); border-left-color: var(--warning, #d97706); }
+  .tldr.red { background: var(--destructive-surface, rgba(220,38,38,0.08)); border-left-color: var(--destructive, #dc2626); }
+
+  /* SVG Stage */
+  .svg-box {
+    border: 1px solid var(--border, #e2e8f0); border-radius: 10px;
+    background: var(--secondary, #f8fafc); padding: 10px; margin-bottom: 12px;
+    overflow: hidden;
+  }
+  .svg-box svg { display: block; width: 100%; }
+
+  /* Grids */
+  .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+  .g5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+
+  /* Info Blocks */
+  .box {
+    padding: 12px 13px; border-radius: 10px;
+    border: 1px solid var(--border, #e2e8f0); background: var(--card, #fff);
+  }
+  .box.soft { background: var(--secondary, #f8fafc); }
+  .box.blue { border-left: 3.5px solid var(--primary, #2563eb); }
+  .box.green { border-left: 3.5px solid var(--success, #16a34a); }
+  .box.amber { border-left: 3.5px solid var(--warning, #d97706); }
+  .box.red { border-left: 3.5px solid var(--destructive, #dc2626); }
+
+  .box-h {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 13px; font-weight: 800; margin-bottom: 6px;
+  }
+  .box-p { font-size: 12.2px; color: var(--muted-foreground, #475569); margin: 0; line-height: 1.62; }
+  .box-p strong { color: var(--foreground, #0f172a); }
+
+  .ul { margin: 4px 0 0; padding-left: 16px; font-size: 12.2px; color: var(--muted-foreground, #475569); }
+  .ul li { margin-bottom: 5px; }
+  .ul li strong { color: var(--foreground, #0f172a); }
+
+  /* KPI mini cards */
+  .kpi {
+    padding: 11px 10px; border-radius: 10px; text-align: left;
+    border: 1px solid var(--border, #e2e8f0); background: var(--secondary, #f8fafc);
+  }
+  .kpi-num { font-size: 10.5px; font-weight: 800; color: var(--primary, #2563eb); margin-bottom: 3px; }
+  .kpi-t { font-size: 12.5px; font-weight: 800; color: var(--foreground, #0f172a); margin-bottom: 4px; }
+  .kpi-d { font-size: 11px; color: var(--muted-foreground, #64748b); line-height: 1.48; }
+
+  /* Step number circle */
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 999px; margin-bottom: 6px;
+    background: var(--primary, #2563eb); color: var(--primary-foreground, #fff);
+    font-size: 11.5px; font-weight: 800;
+  }
+
+  /* Simple table */
+  table { width: 100%; border-collapse: collapse; font-size: 12.2px; }
+  th {
+    text-align: left; padding: 8px 10px; font-size: 11.5px; font-weight: 800;
+    background: var(--secondary, #f1f5f9); border-bottom: 1px solid var(--border, #cbd5e1);
+    color: var(--foreground, #0f172a);
+  }
+  td {
+    padding: 9px 10px; border-bottom: 1px solid var(--border, #e2e8f0);
+    vertical-align: top; color: var(--muted-foreground, #475569);
+  }
+  td strong { color: var(--foreground, #0f172a); }
+  tr:last-child td { border-bottom: none; }
+
+  /* Glossary toolbar */
+  .g-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: 10px;
+  }
+  .g-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip {
+    padding: 4px 10px; border-radius: 999px; font-size: 11.2px; font-weight: 700;
+    border: 1px solid var(--border, #cbd5e1); background: var(--secondary, #f1f5f9);
+    color: var(--muted-foreground, #475569); cursor: pointer; transition: 0.15s;
+  }
+  .chip:hover { color: var(--foreground, #0f172a); }
+  .chip.active {
+    background: var(--primary, #2563eb); border-color: var(--primary, #2563eb);
+    color: var(--primary-foreground, #fff);
+  }
+  .g-search {
+    padding: 5px 10px; border-radius: 8px; font-size: 11.8px; width: 190px;
+    border: 1px solid var(--border, #cbd5e1); background: var(--card, #fff);
+    color: var(--foreground, #0f172a); outline: none;
+  }
+  .g-search:focus { border-color: var(--primary, #2563eb); }
+  .cat-tag {
+    display: inline-block; margin-top: 3px; padding: 1px 6px; border-radius: 999px;
+    font-size: 10px; font-weight: 700; background: var(--secondary, #f1f5f9);
+    color: var(--muted-foreground, #64748b); border: 1px solid var(--border, #e2e8f0);
+  }
+  .footnote {
+    margin-top: 12px; padding: 9px 12px; border-radius: 8px;
+    background: var(--secondary, #f8fafc); border: 1px dashed var(--border, #cbd5e1);
+    font-size: 11px; line-height: 1.58; color: var(--muted-foreground, #64748b);
+  }
+  .footnote strong { color: var(--foreground, #0f172a); }
+
+  @media (max-width: 640px) {
+    .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .g2, .g3, .g4, .g5 { grid-template-columns: 1fr; }
+  }
+  @media print {
+    .no-print { display: none !important; }
+    .panel { display: block !important; page-break-inside: avoid; }
+  }
+
+  /* Mode switcher (Share Mode vs Deep-Dive Appendix) */
+  .mode-bar {
+    display: inline-flex; padding: 3px; border-radius: 10px;
+    background: var(--secondary, #f1f5f9); border: 1px solid var(--border, #cbd5e1);
+    gap: 3px;
+  }
+  .mode-btn {
+    border: 1px solid transparent; background: transparent;
+    color: var(--muted-foreground, #475569); font-size: 11.5px; font-weight: 800;
+    padding: 5px 10px; border-radius: 7px; cursor: pointer; transition: 0.15s; white-space: nowrap;
+  }
+  .mode-btn:hover { color: var(--foreground, #0f172a); }
+  .mode-btn.active {
+    background: var(--primary, #2563eb); color: var(--primary-foreground, #fff);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .mode-view { display: none; }
+  .mode-view.active { display: block; }
+  .show-all .mode-view { display: block; margin-bottom: 18px; }
+  .mode-divider {
+    display: none; margin: 18px 0 12px; padding: 8px 12px; border-radius: 8px;
+    background: var(--accent-surface, rgba(37,99,235,0.08));
+    border-left: 4px solid var(--primary, #2563eb);
+    font-size: 13px; font-weight: 800; color: var(--primary, #2563eb);
+  }
+  .show-all .mode-divider { display: block; }
+
+  /* Deep-dive scoped styles */
+  .dtabs {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;
+    padding: 5px; border-radius: 12px; margin-bottom: 12px;
+    background: var(--secondary, #f1f5f9); border: 1px solid var(--border, #e2e8f0);
+  }
+  .dtab {
+    border: 1px solid transparent; background: transparent;
+    color: var(--muted-foreground, #475569); font-size: 11.4px; font-weight: 700;
+    padding: 7px 6px; border-radius: 7px; cursor: pointer; text-align: center; transition: 0.15s;
+  }
+  .dtab:hover { color: var(--foreground, #0f172a); }
+  .dtab.active {
+    background: var(--card, #fff); color: var(--primary, #2563eb);
+    border-color: var(--border, #cbd5e1); box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+  }
+  .deep-panel { display: none; }
+  .deep-panel.active { display: block; }
+  .show-all .deep-panel { display: block; margin-bottom: 14px; }
+
+  #mode-deep .btn {
+    padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    border: 1px solid var(--border, #cbd5e1); background: var(--card, #fff);
+    color: var(--muted-foreground, #475569); cursor: pointer;
+  }
+  #mode-deep .btn.active {
+    background: var(--primary, #2563eb); border-color: var(--primary, #2563eb);
+    color: var(--primary-foreground, #fff);
+  }
+  #mode-deep .sub-label { font-size: 11px; font-weight: 700; color: var(--muted-foreground, #64748b); padding: 0 4px; }
+  #mode-deep .svg-stage {
+    border: 1px solid var(--border, #e2e8f0); border-radius: 10px;
+    background: var(--secondary, #f8fafc); padding: 8px; margin-bottom: 10px; overflow: hidden;
+  }
+  #mode-deep .svg-stage svg { display: block; width: 100%; }
+  #mode-deep .note-bar {
+    padding: 9px 12px; border-radius: 9px; font-size: 11.8px; line-height: 1.55; margin-bottom: 11px;
+    background: var(--accent-surface, rgba(37,99,235,0.07));
+    border: 1px solid var(--border, #cbd5e1); border-left: 3.5px solid var(--primary, #2563eb);
+  }
+  #mode-deep .note-bar.green { background: rgba(22,163,74,0.08); border-left-color: var(--success, #16a34a); }
+  #mode-deep .code {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 0.9em; padding: 1px 4px; border-radius: 4px;
+    background: var(--code-background, rgba(148,163,184,0.16));
+  }
+  #mode-deep .spec {
+    padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border, #e2e8f0);
+    background: var(--card, #fff);
+  }
+  #mode-deep .spec.green { border-left: 3.5px solid var(--success, #16a34a); }
+  #mode-deep .spec.blue { border-left: 3.5px solid var(--primary, #2563eb); }
+  #mode-deep .spec.amber { border-left: 3.5px solid var(--warning, #d97706); }
+  #mode-deep .spec.red { border-left: 3.5px solid var(--destructive, #dc2626); }
+  #mode-deep .spec-t {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 12.2px; font-weight: 800; margin-bottom: 5px;
+  }
+  #mode-deep .spec-b { font-size: 11.6px; color: var(--muted-foreground, #475569); line-height: 1.58; }
+  #mode-deep .tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 11px; }
+  #mode-deep .tbl th { background: var(--secondary, #f1f5f9); padding: 7px 8px; font-size: 11px; }
+  #mode-deep .tbl td { padding: 7px 8px; border-bottom: 1px solid var(--border, #e2e8f0); }
+  #mode-deep .hit { cursor: pointer; }
+  #mode-deep .hit .box { transition: 0.15s; }
+  #mode-deep .hit.selected .box { stroke-width: 2.4; filter: drop-shadow(0 0 4px rgba(37,99,235,0.28)); }
+  #mode-deep .inspect {
+    padding: 11px 13px; border-radius: 10px; background: var(--secondary, #f8fafc);
+    border: 1px solid var(--border, #cbd5e1); font-size: 12px; line-height: 1.6;
+  }
+  #mode-deep .inspect-h {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-weight: 800; font-size: 12.8px; margin-bottom: 5px;
+  }
+  #mode-deep .dom-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  #mode-deep .dchip {
+    padding: 5px 11px; border-radius: 999px; font-size: 11.4px; font-weight: 700;
+    border: 1px solid var(--border, #cbd5e1); background: var(--secondary, #f1f5f9);
+    color: var(--muted-foreground, #475569); cursor: pointer;
+  }
+  #mode-deep .dchip.active {
+    background: var(--primary, #2563eb); border-color: var(--primary, #2563eb);
+    color: var(--primary-foreground, #fff);
+  }
+  #mode-deep .dom-detail {
+    padding: 12px 13px; border-radius: 10px; border: 1px solid var(--border, #e2e8f0);
+    background: var(--card, #fff);
+  }
+  #mode-deep .fm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #mode-deep .fcard {
+    padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border, #e2e8f0);
+    background: var(--card, #fff);
+  }
+  #mode-deep .fcard.green { border-top: 3px solid var(--success, #16a34a); }
+  #mode-deep .fcard.blue { border-top: 3px solid var(--primary, #2563eb); }
+  #mode-deep .fcard.amber { border-top: 3px solid var(--warning, #d97706); }
+  #mode-deep .fcard.purple { border-top: 3px solid var(--chart-4, #8b5cf6); }
+  #mode-deep .fcard-h { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+  #mode-deep .fcard-name { font-size: 12.6px; font-weight: 800; color: var(--foreground, #0f172a); }
+  #mode-deep .fcard-tldr {
+    font-size: 11.6px; padding: 6px 8px; border-radius: 7px; margin-bottom: 6px;
+    background: var(--secondary, #f8fafc); color: var(--foreground, #0f172a);
+  }
+  #mode-deep .fcard-ul { margin: 4px 0 6px; padding-left: 16px; font-size: 11.5px; color: var(--muted-foreground, #475569); line-height: 1.56; }
+  #mode-deep .fcard-ul li { margin-bottom: 4px; }
+  #mode-deep .fcard-ul strong { color: var(--foreground, #0f172a); }
+  #mode-deep .fcard-foot {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+    padding-top: 6px; border-top: 1px dashed var(--border, #e2e8f0); font-size: 10.6px; color: var(--muted-foreground, #64748b);
+  }
+  @media (max-width: 640px) {
+    .dtabs, #mode-deep .fm-grid { grid-template-columns: 1fr; }
+  }
+
+</style>
+</head>
+<body>
+<div class="wrap" id="rootW">
+
+  <!-- Top Header -->
+  <div class="hero">
+    <div>
+      <h1 class="hero-title">VoiceCursor iOS · 架构理解与质量把控分享</h1>
+      <div class="hero-sub">用通俗语言聚焦 3 件事：核心架构怎么跑 · 现在质量痛在哪 · POC 如何通过「人×AI」把控质量</div>
+    </div>
+    <div class="hero-actions no-print" style="flex-wrap:wrap;">
+      <div class="mode-bar">
+        <button class="mode-btn active" data-m="share" onclick="setMode('share')">🎤 分享精简版（4 页）</button>
+        <button class="mode-btn" data-m="deep" onclick="setMode('deep')">📚 技术深挖附录（7 页 · 9 图）</button>
+      </div>
+      <button class="btn-print" id="btnTheme" onclick="toggleTheme()" title="切换浅色/深色">🌓 切换主题</button>
+      <button class="btn-print" id="btnAll" onclick="toggleAll()">展开全部 / 打印</button>
+    </div>
+  </div>
+
+  <div class="mode-view active" id="mode-share">
+  <!-- 4 Clean Tabs -->
+  <div class="tabs no-print">
+    <button class="tab active" data-t="arch" onclick="goTab('arch')">1. 核心架构怎么跑<small>3 分钟听懂双进程</small></button>
+    <button class="tab" data-t="pain" onclick="goTab('pain')">2. 现在质量痛在哪<small>隐患、内存与架构瘦身</small></button>
+    <button class="tab" data-t="gov" onclick="goTab('gov')">3. 以后怎么控质量<small>人×AI 介入 · 关键指标 · 方法</small></button>
+    <button class="tab" data-t="ops" onclick="goTab('ops')">4. 排障、协作与词典<small>5 分钟定位 + 24 项术语速查</small></button>
+  </div>
+
+  <!-- ==================== TAB 1: ARCHITECTURE MADE SIMPLE ==================== -->
+  <section class="panel active" id="p-arch">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">一、先把最难懂的“双进程”讲透：前店 + 后厨 + 共享柜子</h2>
+        <span class="pill blue">30 秒建立心智模型</span>
+      </div>
+
+      <div class="tldr green">
+        <strong>一句话结论：</strong>苹果不允许键盘直接和主 App 共享内存，所以我们被拆成「前店（键盘）」和「后厨（主 App）」。<strong>好消息是：现在 97.5%+ 的外部语音输入已经直接在「前店」原地完成</strong>，不再需要来回切 App，后厨只管登录、付费、笔记、会议和极少数兜底。
+      </div>
+
+      <!-- Super Clean 3-Box Mental Model SVG -->
+      <div class="svg-box">
+        <svg viewBox="0 0 700 222" height="222">
+          <defs>
+            <marker id="ar-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary,#2563eb)"/></marker>
+            <marker id="ar-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success,#16a34a)"/></marker>
+          </defs>
+
+          <!-- Front Shop: Keyboard -->
+          <rect x="12" y="14" width="212" height="194" rx="12" fill="rgba(22,163,74,0.07)" stroke="var(--success,#16a34a)" stroke-width="1.8"/>
+          <text x="118" y="38" font-size="12.5" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">前店：键盘（Extension）</text>
+          <text x="118" y="55" font-size="9.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">长在微信 / 短信 / 邮件里</text>
+
+          <rect x="24" y="68" width="188" height="44" rx="8" fill="var(--card,#fff)" stroke="var(--success,#16a34a)"/>
+          <text x="118" y="86" font-size="10.2" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">97.5%+ 外部语音直接在这里完成</text>
+          <text x="118" y="102" font-size="9" text-anchor="middle" fill="var(--muted-foreground,#64748b)">内置网页录音（WebAudio）· 不跳 App</text>
+
+          <rect x="24" y="122" width="188" height="36" rx="8" fill="var(--card,#fff)" stroke="var(--border,#cbd5e1)"/>
+          <text x="118" y="144" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">把字写进输入框 + 改写 + 撤销</text>
+
+          <rect x="24" y="166" width="188" height="30" rx="7" fill="var(--destructive-surface,rgba(220,38,38,0.08))" stroke="var(--destructive,#dc2626)" stroke-dasharray="3 2"/>
+          <text x="118" y="185" font-size="9" font-weight="700" text-anchor="middle" fill="var(--destructive,#dc2626)">弱点：内存极小（超限会被系统强杀）</text>
+
+          <!-- Middle: Shared Container -->
+          <rect x="258" y="34" width="184" height="154" rx="12" fill="var(--warning-surface,rgba(217,119,6,0.09))" stroke="var(--warning,#d97706)" stroke-width="1.6"/>
+          <text x="350" y="58" font-size="11.5" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">共享中转区</text>
+          <text x="350" y="74" font-size="9.2" text-anchor="middle" fill="var(--muted-foreground,#64748b)">App Group 共享容器</text>
+
+          <text x="350" y="99" font-size="9.6" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">1. 放纸条（共享状态 / 历史库）</text>
+          <text x="350" y="116" font-size="9" text-anchor="middle" fill="var(--muted-foreground,#64748b)">登录票据 · 会员权益 · 录音结果</text>
+          <text x="350" y="141" font-size="9.6" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">2. 按门铃（系统广播通知）</text>
+          <text x="350" y="158" font-size="9" text-anchor="middle" fill="var(--muted-foreground,#64748b)">只能叫醒对方看柜子，不能带数据</text>
+          <text x="350" y="177" font-size="8.6" font-weight="700" text-anchor="middle" fill="var(--warning,#b45309)">★ 两个房间唯一的协作通道</text>
+
+          <!-- Back Kitchen: Host App -->
+          <rect x="476" y="14" width="212" height="194" rx="12" fill="var(--accent-surface,rgba(37,99,235,0.07))" stroke="var(--primary,#2563eb)" stroke-width="1.8"/>
+          <text x="582" y="38" font-size="12.5" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">后厨：主 App（Host）</text>
+          <text x="582" y="55" font-size="9.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">功能完整，但外部使用时常在后台</text>
+
+          <rect x="488" y="68" width="188" height="44" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)"/>
+          <text x="582" y="86" font-size="10.2" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">统一管家：账号、付费、配置</text>
+          <text x="582" y="102" font-size="9" text-anchor="middle" fill="var(--muted-foreground,#64748b)">把有效登录票与权益放进共享柜子</text>
+
+          <rect x="488" y="122" width="188" height="36" rx="8" fill="var(--card,#fff)" stroke="var(--border,#cbd5e1)"/>
+          <text x="582" y="144" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">App 内重功能：会议 · 笔记 · 教学</text>
+
+          <rect x="488" y="166" width="188" height="30" rx="7" fill="var(--card,#fff)" stroke="var(--border,#cbd5e1)" stroke-dasharray="3 2"/>
+          <text x="582" y="185" font-size="9" font-weight="700" text-anchor="middle" fill="var(--primary,#2563eb)">兜底：键盘起录失败时接管录音</text>
+
+          <!-- Arrows -->
+          <line x1="224" y1="111" x2="256" y2="111" stroke="var(--primary,#2563eb)" stroke-width="2" marker-start="url(#ar-b)" marker-end="url(#ar-b)"/>
+          <line x1="444" y1="111" x2="474" y2="111" stroke="var(--primary,#2563eb)" stroke-width="2" marker-start="url(#ar-b)" marker-end="url(#ar-b)"/>
+        </svg>
+      </div>
+
+      <h3 style="margin:14px 0 8px;font-size:14px;font-weight:800;">二、用户说一句话到文字上屏，核心就走这 4 步</h3>
+      <div class="g4" style="margin-bottom:12px;">
+        <div class="box green">
+          <div class="step-num" style="background:var(--success,#16a34a)">1</div>
+          <div class="box-h">就地收音</div>
+          <p class="box-p">在外部 App 点麦克风，<strong>默认在键盘里直接录音</strong>；只有起录失败、或用户在主 App 内写笔记/教学时，才切回主 App 录音。</p>
+        </div>
+        <div class="box blue">
+          <div class="step-num">2</div>
+          <div class="box-h">声音处理与双路抢答</div>
+          <p class="box-p">边说边切小段传给云端（长连接）；<strong>说完后如果长连接慢了或断了，自动补发一条普通请求并行抢答</strong>，谁先回来用谁，最多等 25 秒。</p>
+        </div>
+        <div class="box amber">
+          <div class="step-num" style="background:var(--warning,#d97706)">3</div>
+          <div class="box-h">写字 + 回头确认</div>
+          <p class="box-p">把文字写进输入框后<strong>回头看一眼</strong>确认写进去了。因为外部 App 常截断文字导致看不清，<strong>看不清就停手存历史，不自动重复写第二遍</strong>。</p>
+        </div>
+        <div class="box blue">
+          <div class="step-num">4</div>
+          <div class="box-h">语音改写 &amp; 安全撤销</div>
+          <p class="box-p">选中文字说指令时，锁定为「改写模式」；替换前先核对还是同一个输入框，撤销时靠<strong>前后快照还原</strong>，避免盲目按退格删错字。</p>
+        </div>
+      </div>
+
+      <div class="g3">
+        <div class="box soft red">
+          <div class="box-h">🍎 苹果限制 1 · 键盘内存极小</div>
+          <p class="box-p">键盘插件一旦内存超标，系统不会报崩溃弹窗，而是直接静默杀掉重启，用户看到的就是“键盘闪了一下又重置了”。</p>
+        </div>
+        <div class="box soft amber">
+          <div class="box-h">🍎 苹果限制 2 · 看不到全文</div>
+          <p class="box-p">微信、备忘录等输入框只暴露光标附近一小段字，且经常滑动截断，所以我们必须做“写后多证据确认”与防重复插入。</p>
+        </div>
+        <div class="box soft blue">
+          <div class="box-h">🍎 苹果限制 3 · 跨进程不保必达</div>
+          <p class="box-p">键盘和主 App 靠共享文件 + 门铃通知协作，主 App 在后台随时可能被系统冻住，所以任何关键结果都必须落盘带编号。</p>
+        </div>
+      </div>
+
+      <div class="footnote">
+        <strong>本页数字说明：</strong>① <strong>97.5%+</strong> 来自 2026-12-08 线上观测口径（<span style="font-family:var(--font-mono,monospace)">VOI-3457</span>）：键盘 WebAudio 已 100% 放量并固化为外部默认路径，承载 97.5% 以上外部键盘录音流量，其余 &lt;2.5% 为启动期异常兜底、无有效共享态或旧版本回退。② <strong>25 秒</strong> 为近期统一收口的前台可见等待上限（<span style="font-family:var(--font-mono,monospace)">VOI-3440 / #1161</span>），避免用户停说后干等 60 秒；主 App 后台与离线补传仍保留 60 秒。
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: CURRENT QUALITY PAIN POINTS ==================== -->
+  <section class="panel" id="p-pain">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">目前质量现状：刚解决了什么，现在最痛的 3 类隐患是什么？</h2>
+        <span class="pill red">基于 2026-12-08 最新主干体检</span>
+      </div>
+
+      <div class="tldr amber">
+        <strong>先同步好消息（最近 5 笔大改进已合入）：</strong>键盘直录已转正默认、语音改写补上了断网救援、卡死等待从 60 秒统一压到 25 秒、断网 0.5 秒快救。<strong>但我们做了一次全代码对抗式体检，发现仍有 3 类真实隐患必须马上收口。</strong>
+      </div>
+
+      <div class="subbar no-print" id="sub-pain">
+        <button class="subbtn active" data-sv="pain_main" onclick="goSub('pain','pain_main',this)">视图 A · 3 类真实隐患与瘦身路线</button>
+        <button class="subbtn" data-sv="pain_mem" onclick="goSub('pain','pain_mem',this)">视图 B · 键盘内存与 WebKit 管理</button>
+      </div>
+
+      <div class="subview active" id="sv-pain_main">
+      <div class="g3" style="margin-bottom:12px;">
+        <div class="box red">
+          <div class="box-h"><span>隐患 1 · 说了话却没字上屏</span><span class="pill red">P0 优先</span></div>
+          <ul class="ul">
+            <li><strong>问题 A（录一半丢声音）：</strong>录音中途超时或被打断时，代码先把已录到的声音清空，再去通知上层保存，导致救无可救。</li>
+            <li><strong>问题 B（字算回来了却被拦住）：</strong>云端已经返回文字，但本地写“历史数据库”偶发撞锁报错，直接把文字拦在门外没上屏。</li>
+            <li><strong>怎么修：</strong>先让字上屏、历史异步补写；异常清理前先把声音交接出去。</li>
+          </ul>
+        </div>
+        <div class="box amber">
+          <div class="box-h"><span>隐患 2 · 键盘卡顿与被杀重启</span><span class="pill amber">P1 优先</span></div>
+          <ul class="ul">
+            <li><strong>热路径反复读盘：</strong>每 0.08 秒传一段声音时，主线程反复解析本地配置并同步读文件，拉高卡顿风险。</li>
+            <li><strong>内存告警做反了：</strong>系统提醒内存吃紧时，没有先关掉闲置的隐藏录音网页，反而立刻触发日志上报抢内存。</li>
+            <li><strong>怎么修：</strong>录音开始时配置读一次缓存起来；内存告警第一时间释放闲置网页、延后上报。</li>
+          </ul>
+        </div>
+        <div class="box blue">
+          <div class="box-h"><span>隐患 3 · 代码包袱重、改一处怕坏一处</span><span class="pill blue">长期债务</span></div>
+          <ul class="ul">
+            <li><strong>体量过大：</strong>生产代码约 36 万行，仅键盘控制器就 4.2 万行（29 个文件），新旧两套录音链路同时维护。</li>
+            <li><strong>典型坑（旧回调污染新录音）：</strong>连续说话时，上一次延迟 0.25 秒的回调可能把下一次的状态误清掉。</li>
+            <li><strong>怎么修：</strong>先补齐编号防串号，再分两步稳妥给架构瘦身（见下方路线）。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="g2">
+        <div class="box soft blue">
+          <div class="box-h"><span>近期动作：3 个 PR 打包止血</span><span class="pill blue">高优推进</span></div>
+          <ul class="ul">
+            <li><strong>PR 1（保文字不丢）：</strong>异常前先交接已录声音 + 历史写库不阻塞上屏 + 解决双进程写库撞锁 + 启动清理不误删未读结果。</li>
+            <li><strong>PR 2（防卡顿防杀退）：</strong>内存吃紧先释闲置录音网页 + 录音中缓存用户配置，去掉每 0.08 秒重复读盘与粗粒度等待锁。</li>
+            <li><strong>PR 3（防连说串号）：</strong>读回状态绑定录音编号，防止上一次延迟回调清掉下一次；登录续签并发合并为单次。</li>
+          </ul>
+        </div>
+        <div class="box soft green">
+          <div class="box-h"><span>中期瘦身路线 &amp; 明确不做的事</span><span class="pill green">务实演进</span></div>
+          <ul class="ul">
+            <li><strong>第一步（稳态瘦身）：</strong>清理废弃旧界面与重复代码，推动键盘录音压缩上传（省 10 倍流量），<strong>保住兜底能力下净删 1.4–2.6 万行</strong>。</li>
+            <li><strong>第二步（架构收敛）：</strong>等线上数据证明键盘直录极低失败后，再退役“外部跳回主 App 录音”老链路，可<strong>净删 4.5–6.5 万行、键盘代码砍半</strong>。</li>
+            <li><strong>暂不推进：</strong>在数据未充分验证前不急于下线主 App 兜底；不为了拉高账面上屏率而放开自动重复写字。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footnote">
+        <strong>本页数字说明：</strong>① <strong>最近 5 笔大改进</strong> 指已合入主干的 <span style="font-family:var(--font-mono,monospace)">#1159 / #1160 / #1161 / #1175 / #1176</span>；<strong>60 秒 → 25 秒</strong> 与 <strong>0.5 秒快救</strong> 来自 <span style="font-family:var(--font-mono,monospace)">#1161</span>。② <strong>0.08 秒</strong> 为键盘 WebAudio 单批采音间隔（80ms）；<strong>0.25 秒</strong> 为写后读回状态清理延迟（250ms）。③ <strong>36 万行 / 4.2 万行（29 个文件）</strong> 为 2026-12-08 生产 Swift 代码行数实测（704 文件 / 361,356 行，键盘主控制器 1 主 + 28 扩展共 42,800 行）。④ <strong>省 10 倍流量</strong> 为未压缩 PCM（~256 kbps）切 Ogg Opus（~16–24 kbps）的理论带宽降幅；<strong>净删 1.4–2.6 万行 / 4.5–6.5 万行</strong> 为分阶段架构收敛估算（约占总代码 3.9%–7.2% / 12.5%–18.0%）。
+      </div>
+      </div><!-- /sv-pain_main -->
+
+      <div class="subview" id="sv-pain_mem">
+        <div class="tldr" style="margin-bottom:12px;">
+          <strong>先回答最关键的问题：WebKit 大概占多少 MB 内存？（拆两笔账看）</strong><br>
+          ① <strong>算在键盘插件自身额度里的（约 5–15 MB 经验量级）：</strong>1 个极简 1×1 <span style="font-family:var(--font-mono,monospace)">WKWebView</span> 外壳与桥接约 <strong>2–6 MB</strong>（双实例约 4–12 MB）+ Swift 音频缓冲（最长 120 秒上限 <strong>3.84 MB</strong>，平时说 10 秒约 0.3 MB + 队列上限 0.7 MB）。<br>
+          ② <strong>算在系统独立 <span style="font-family:var(--font-mono,monospace)">WebContent</span> 子进程里的（约 20–40 MB 经验量级）：</strong>网页引擎、12 KB 脚本与 AudioContext 跑在系统独立子进程里——空白预热约 <strong>15–25 MB</strong>，点麦录音后约 <strong>20–40 MB</strong>（含辅助进程整机增量约 25–50 MB）。它不扣键盘 Jetsam 额度，但整机吃紧时系统会先杀它，我们已监听中断回调兜底。<br>
+          <strong>诚实说明：</strong>上述为 iOS 极简 <span style="font-family:var(--font-mono,monospace)">WKWebView + WebAudio</span> 经验区间；线上目前仅按 5 档分桶监控键盘自身 <span style="font-family:var(--font-mono,monospace)">phys_footprint</span>，尚无 <span style="font-family:var(--font-mono,monospace)">WebContent</span> 真机 Instruments 实测基线，建议下一步补测。
+        </div>
+
+        <h3 style="margin:0 0 8px;font-size:13.8px;font-weight:800;">一、目前键盘扩展里主要耗内存的 5 类对象</h3>
+        <table style="margin-bottom:12px;">
+          <thead>
+            <tr><th style="width:24%">耗内存来源</th><th style="width:24%">规模 / 上限</th><th style="width:52%">说明与当前控制方式</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>剪贴板远程缩略图缓存</strong></td><td>上限 <strong>12 MB</strong></td><td>使用 <span style="font-family:var(--font-mono,monospace)">NSCache</span> 按条数和字节双封顶，系统内存吃紧可自动逐出，切账号主动清空。</td></tr>
+            <tr><td><strong>录音与传输音频缓冲</strong></td><td>录音 <strong>≤ 3.84 MB</strong><br>队列 <strong>≤ 0.7 MB</strong></td><td>单次录音硬上限 120 秒（16kHz 单声道 PCM）；传输前 FIFO 上限 1024 块；停录封装 WAV/Opus 时会有短暂峰值。</td></tr>
+            <tr><td><strong>本地英文纠错词典</strong></td><td>打包共约 <strong>5.25 MB</strong></td><td>含 3.3 MB 词频表 + 1.0 MB C++ 词典等；通过只读内存映射（<span style="font-family:var(--font-mono,monospace)">mmap</span>）按页加载，不一次性全占匿名内存。</td></tr>
+            <tr><td><strong>活动 + 预备双 WebView</strong></td><td>键盘内约 <strong>2–12 MB</strong><br>子进程约 <strong>20–40 MB</strong></td><td>主力在系统独立 <span style="font-family:var(--font-mono,monospace)">WebContent</span> 子进程（经验区间）；首帧出音后会预挂第 2 只隐藏实例。</td></tr>
+            <tr><td><strong>常驻 SDK 与图标缓存</strong></td><td>图标上限 <strong>200 张</strong></td><td>Flow 图标先经 ImageIO 降采样至 96px 再解码（避免整张大图进内存）；登录 SDK 按需加载并关闭后台轮询。</td></tr>
+          </tbody>
+        </table>
+
+        <div class="g2">
+          <div class="box green">
+            <div class="box-h"><span>二、目前已经落地的 5 项内存防护</span><span class="pill green">已生效</span></div>
+            <ul class="ul">
+              <li><strong>WebView 极简非持久化：</strong>使用 <span style="font-family:var(--font-mono,monospace)">nonPersistent</span> 数据存储（不写磁盘缓存）+ 严格禁外网；未点麦克风前不创建 AudioContext。</li>
+              <li><strong>缓冲与图片全面封顶：</strong>录音 120s、队列 0.7MB、缩略图 12MB、图标 96px 缩略解码、词典走只读映射。</li>
+              <li><strong>内存预警主动瘦身：</strong>收到系统内存警告时，立即清上下文缓存、识别快照、Undo 栈、图标缓存、历史留存与多余命令（仅留最近 10 条）。</li>
+              <li><strong>子进程被杀可兜底：</strong>监听 <span style="font-family:var(--font-mono,monospace)">WebContent</span> 异常终止，立刻按录音中断收口，避免卡死干等。</li>
+              <li><strong>线上分桶可观测：</strong>采集键盘进程 <span style="font-family:var(--font-mono,monospace)">phys_footprint</span>（&lt;20 / 20–30 / 30–40 / 40–60 / 60+ MB）区分后台回收与可见强杀。</li>
+            </ul>
+          </div>
+          <div class="box amber">
+            <div class="box-h"><span>三、本轮查出的 3 项待补优化</span><span class="pill amber">待修复</span></div>
+            <ul class="ul">
+              <li><strong>预警时先释放闲置预备 WebView：</strong>目前收到内存警告后仍保留着闲置的预备 <span style="font-family:var(--font-mono,monospace)">WKWebView</span>，应第一时间卸载释放。</li>
+              <li><strong>避免预警瞬间反向加压：</strong>目前在内存警告回调里同步触发了埋点上报和同步写盘，应改为延后异步处理，防止压垮进程。</li>
+              <li><strong>补齐真机 Instruments 内存基线：</strong>实测「未挂 WebView / 挂 1 个预备 / 录音中 2 个」的键盘自身内存与 <span style="font-family:var(--font-mono,monospace)">WebContent</span> 独立占用，让后续优化有精确抓手。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footnote">
+          <strong>本页数字说明：</strong>① <strong>3.84 MB / 120 秒 / 0.7 MB</strong> 来自音频缓冲硬上限（16,000 × 2 字节 × 120 秒，FIFO 1024 块）。② <strong>12 MB / 200 张 / 96px</strong> 来自剪贴板缩略图与 Flow 图标缓存配置。③ <strong>5.25 MB</strong> 为键盘包内英文/葡语词库文件实测体积（3.3MB + 1.0MB + 432KB + 520KB）。④ <strong>5–15 MB（键盘内）/ 20–40 MB（WebContent 子进程）</strong>为 iOS 极简 <span style="font-family:var(--font-mono,monospace)">WKWebView + WebAudio</span> 经验量级，<strong>尚无真机 Instruments 实测基线</strong>；线上当前仅按 5 档分桶监控键盘自身 <span style="font-family:var(--font-mono,monospace)">phys_footprint</span>。
+        </div>
+      </div><!-- /sv-pain_mem -->
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: QUALITY GOVERNANCE ==================== -->
+  <section class="panel" id="p-gov">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">之后如何把控质量：突出「人」的介入节点，POC 对 AI 产出负最终责任</h2>
+        <span class="pill green">Human-in-the-Loop · POC 治理</span>
+      </div>
+
+      <div class="tldr green">
+        <strong>核心原则（不能全部丢给 AI）：</strong>AI 擅长写代码、跑单测、做初审和拉数据，但 <strong>AI 不能替人扛质量责任</strong>。作为 iOS POC，我必须亲自吃透<strong>产品、架构、数据</strong>三件事，在 4 个关键节点强介入拍板——把重复执行交给 AI，把判断和拍板牢牢握在人手里。
+      </div>
+
+      <div class="subbar no-print" id="sub-gov">
+        <button class="subbtn active" data-sv="gov_sys" onclick="goSub('gov','gov_sys',this)">视图 A · 人×AI 介入节点、关键指标与原则</button>
+        <button class="subbtn" data-sv="gov_play" onclick="goSub('gov','gov_play',this)">视图 B · 可复用的 5 个质量方法与人/AI 协作</button>
+      </div>
+
+      <div class="subview active" id="sv-gov_sys">
+      <h3 style="margin:0 0 8px;font-size:13.8px;font-weight:800;">POC 重点投入的 3 项基本功（不外包给 AI）</h3>
+      <div class="g3" style="margin-bottom:13px;">
+        <div class="box blue">
+          <div class="box-h"><span>1. 理解产品</span><span class="pill blue">懂用户体感</span></div>
+          <p class="box-p">清楚用户在微信/短信里的真实体验边界，能一眼识别<strong>“代码跑通了，但体感是错的”</strong>（比如重复插字、改写误变插入、无声丢文字）。</p>
+        </div>
+        <div class="box green">
+          <div class="box-h"><span>2. 理解架构</span><span class="pill green">懂系统边界</span></div>
+          <p class="box-p">懂「前店+后厨」协作关系与苹果系统硬限制，能看出 AI 写的方案有没有<strong>越过内存红线、踩中跨进程坑、或让代码继续变胖</strong>。</p>
+        </div>
+        <div class="box amber">
+          <div class="box-h"><span>3. 理解数据</span><span class="pill amber">懂指标真相</span></div>
+          <p class="box-p">不只看 AI 写的总结，自己能看懂核心指标的分桶走势，能识破<strong>“看似指标好看、实际体验翻车”</strong>的假象（如上屏率高但撤销率飙升）。</p>
+        </div>
+      </div>
+
+      <!-- Upgraded Human x AI 4-Checkpoint Pipeline SVG -->
+      <div class="svg-box">
+        <svg viewBox="0 0 700 228" height="228">
+          <defs>
+            <marker id="g-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary,#2563eb)"/></marker>
+          </defs>
+          <text x="14" y="20" font-size="11" font-weight="800" fill="var(--foreground,#0f172a)">全研发链路 4 个「人 × AI」协同防线（明确标出 POC 必须亲自介入拍板的节点）</text>
+
+          <!-- Legend pills -->
+          <rect x="466" y="7" width="102" height="18" rx="9" fill="rgba(220,38,38,0.12)" stroke="var(--destructive,#dc2626)"/>
+          <text x="517" y="19" font-size="8.6" font-weight="800" text-anchor="middle" fill="var(--destructive,#dc2626)">👤 人（POC 必介入）</text>
+          <rect x="576" y="7" width="110" height="18" rx="9" fill="var(--accent-surface,rgba(37,99,235,0.1))" stroke="var(--primary,#2563eb)"/>
+          <text x="631" y="19" font-size="8.6" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">🤖 AI / 自动化执行</text>
+
+          <!-- Stage 1 -->
+          <rect x="14" y="34" width="152" height="182" rx="10" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.5"/>
+          <text x="90" y="54" font-size="10.2" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">1. 开工前 · 需求定界</text>
+          <rect x="22" y="64" width="136" height="78" rx="7" fill="var(--destructive-surface,rgba(220,38,38,0.08))" stroke="var(--destructive,#dc2626)"/>
+          <text x="90" y="80" font-size="8.8" font-weight="800" text-anchor="middle" fill="var(--destructive,#dc2626)">👤 POC 强介入拍板</text>
+          <text x="90" y="96" font-size="8.2" text-anchor="middle" fill="var(--foreground,#0f172a)">先对齐产品边界与影响链路</text>
+          <text x="90" y="111" font-size="8.2" text-anchor="middle" fill="var(--foreground,#0f172a)">明确碰不碰「4 条核心原则」</text>
+          <text x="90" y="128" font-size="7.9" font-weight="700" text-anchor="middle" fill="var(--destructive,#dc2626)">避免模糊需求直接交 AI 实现</text>
+          <rect x="22" y="148" width="136" height="58" rx="7" fill="var(--secondary,#f8fafc)" stroke="var(--border,#cbd5e1)"/>
+          <text x="90" y="164" font-size="8.4" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">🤖 AI 辅助</text>
+          <text x="90" y="180" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">梳理现有代码与改动范围</text>
+          <text x="90" y="195" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">给出实现方案与风险点</text>
+
+          <!-- Stage 2 -->
+          <rect x="188" y="34" width="152" height="182" rx="10" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.5"/>
+          <text x="264" y="54" font-size="10.2" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">2. 合并前 · 评审拦截</text>
+          <rect x="196" y="64" width="136" height="58" rx="7" fill="var(--secondary,#f8fafc)" stroke="var(--border,#cbd5e1)"/>
+          <text x="264" y="80" font-size="8.4" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">🤖 AI &amp; CI 先扫雷</text>
+          <text x="264" y="96" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">静态红线 + 必跑纯逻辑单测</text>
+          <text x="264" y="111" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">AI 交叉初审找边界漏洞</text>
+          <rect x="196" y="128" width="136" height="78" rx="7" fill="var(--destructive-surface,rgba(220,38,38,0.08))" stroke="var(--destructive,#dc2626)"/>
+          <text x="264" y="144" font-size="8.8" font-weight="800" text-anchor="middle" fill="var(--destructive,#dc2626)">👤 POC 强介入把关</text>
+          <text x="264" y="160" font-size="8.2" text-anchor="middle" fill="var(--foreground,#0f172a)">读懂核心逻辑与架构影响</text>
+          <text x="264" y="175" font-size="8.2" text-anchor="middle" fill="var(--foreground,#0f172a)">逐条核对「4 条核心原则」</text>
+          <text x="264" y="192" font-size="7.9" font-weight="700" text-anchor="middle" fill="var(--destructive,#dc2626)">读懂关键逻辑后再批准合并</text>
+
+          <!-- Stage 3 -->
+          <rect x="362" y="34" width="152" height="182" rx="10" fill="var(--card,#fff)" stroke="var(--warning,#d97706)" stroke-width="1.5"/>
+          <text x="438" y="54" font-size="10.2" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">3. 发版前 · 真机验收</text>
+          <rect x="370" y="64" width="136" height="58" rx="7" fill="var(--secondary,#f8fafc)" stroke="var(--border,#cbd5e1)"/>
+          <text x="438" y="80" font-size="8.4" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">🤖 真机自动化验收（E2E）</text>
+          <text x="438" y="96" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">微信/短信连跑 10 次起录</text>
+          <text x="438" y="111" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">校验 P90 出字 &lt; 2.5 秒</text>
+          <rect x="370" y="128" width="136" height="78" rx="7" fill="var(--destructive-surface,rgba(220,38,38,0.08))" stroke="var(--destructive,#dc2626)"/>
+          <text x="438" y="144" font-size="8.8" font-weight="800" text-anchor="middle" fill="var(--destructive,#dc2626)">👤 POC 亲手真机签收</text>
+          <text x="438" y="160" font-size="8.2" text-anchor="middle" fill="var(--foreground,#0f172a)">亲自在真实 App 说 10 句</text>
+          <text x="438" y="175" font-size="8.2" text-anchor="middle" fill="var(--foreground,#0f172a)">核对切框/改写/断网体感</text>
+          <text x="438" y="192" font-size="7.9" font-weight="700" text-anchor="middle" fill="var(--destructive,#dc2626)">体感不达标先暂缓发版</text>
+
+          <!-- Stage 4 -->
+          <rect x="536" y="34" width="150" height="182" rx="10" fill="var(--card,#fff)" stroke="var(--success,#16a34a)" stroke-width="1.5"/>
+          <text x="611" y="54" font-size="10.2" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">4. 上线后 · 数据闭环</text>
+          <rect x="544" y="64" width="134" height="58" rx="7" fill="var(--secondary,#f8fafc)" stroke="var(--border,#cbd5e1)"/>
+          <text x="611" y="80" font-size="8.4" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">🤖 看板监控 &amp; AI 初诊</text>
+          <text x="611" y="96" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">自动拉 5 大指标并拆细因</text>
+          <text x="611" y="111" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">异常波动自动预警并归类</text>
+          <rect x="544" y="128" width="134" height="78" rx="7" fill="var(--destructive-surface,rgba(220,38,38,0.08))" stroke="var(--destructive,#dc2626)"/>
+          <text x="611" y="144" font-size="8.8" font-weight="800" text-anchor="middle" fill="var(--destructive,#dc2626)">👤 POC 复盘与定责</text>
+          <text x="611" y="160" font-size="8.2" text-anchor="middle" fill="var(--foreground,#0f172a)">每周亲过数据与用户坏例</text>
+          <text x="611" y="175" font-size="8.2" text-anchor="middle" fill="var(--foreground,#0f172a)">拍板止血优先级与回退</text>
+          <text x="611" y="192" font-size="7.9" font-weight="700" text-anchor="middle" fill="var(--destructive,#dc2626)">48h 把新坑固化进防线 1</text>
+
+          <g stroke="var(--primary,#2563eb)" stroke-width="1.8">
+            <line x1="166" y1="125" x2="188" y2="125" marker-end="url(#g-a)"/>
+            <line x1="340" y1="125" x2="362" y2="125" marker-end="url(#g-a)"/>
+            <line x1="514" y1="125" x2="536" y2="125" marker-end="url(#g-a)"/>
+          </g>
+        </svg>
+      </div>
+
+      <h3 style="margin:12px 0 8px;font-size:13.8px;font-weight:800;">重点关注的关键质量指标</h3>
+      <div class="g5" style="margin-bottom:14px;">
+        <div class="kpi"><div class="kpi-num">指标 1</div><div class="kpi-t">说完上屏率</div><div class="kpi-d">拆看：确认上屏 / 留历史找回 / 真失败</div></div>
+        <div class="kpi"><div class="kpi-num">指标 2</div><div class="kpi-t">出字速度</div><div class="kpi-d">停说到出字 P90 &lt; 2.5s，关注 25s 长尾</div></div>
+        <div class="kpi"><div class="kpi-num">指标 3</div><div class="kpi-t">起录成功率</div><div class="kpi-d">按失败细因拆桶：采音 / 鉴权 / 断网</div></div>
+        <div class="kpi"><div class="kpi-num">指标 4</div><div class="kpi-t">键盘闪退率</div><div class="kpi-d">关注扩展内存峰值与系统静默重启</div></div>
+        <div class="kpi"><div class="kpi-num">指标 5</div><div class="kpi-t">零修改率</div><div class="kpi-d">上屏后不改不删的比例，看 AI 准不准</div></div>
+      </div>
+
+      <h3 style="margin:0 0 8px;font-size:13.8px;font-weight:800;">4 条核心架构原则（PR 评审重点核对）</h3>
+      <div class="g2">
+        <div class="box red">
+          <div class="box-h">原则 1 · 已发出写字，不自动重复写入</div>
+          <p class="box-p">只要已经调了“写字”，事后因输入框截断看不清结果，就立刻停手留给历史找回，<strong>宁可让用户从历史取回，避免插两遍重复文字</strong>。</p>
+        </div>
+        <div class="box blue">
+          <div class="box-h">原则 2 · 每次录音独立编号，过期结果直接丢弃</div>
+          <p class="box-p">快速连说两次时，上一次迟到的网络回包或延迟回调必须核对编号，<strong>防止旧结果污染新一轮录音</strong>。</p>
+        </div>
+        <div class="box amber">
+          <div class="box-h">原则 3 · 优先保住声音与正文，不静默丢失</div>
+          <p class="box-p">中途断网、超时或写历史库失败时，<strong>优先保障用户已经说出来的声音和文字不丢</strong>，持久化等次要动作不阻塞上屏。</p>
+        </div>
+        <div class="box green">
+          <div class="box-h">原则 4 · 信息不全时保守收口，不盲目降级</div>
+          <p class="box-p">拿不准会员状态时不误判成免费版；语音改写选区丢失或切了输入框就提示重试，<strong>不静默降级成普通插入</strong>。</p>
+        </div>
+      </div>
+
+      <div class="footnote">
+        <strong>本页数字说明：</strong>① <strong>连跑 10 次 / P90 &lt; 2.5 秒</strong> 为现行发版前真机端到端验收门禁标准（<span style="font-family:var(--font-mono,monospace)">#1145</span>）：连续 10 次起录稳定通过且 90% 场景停说到上屏在 2.5 秒内。② <strong>25 秒长尾</strong> 对应前台可见等待超时上限（<span style="font-family:var(--font-mono,monospace)">#1161</span>）。③ <strong>48 小时固化</strong> 为 POC 团队质量闭环目标（发现线上新坑后 48 小时内补进自动化单测或 CI 规则）。
+      </div>
+      </div><!-- /sv-gov_sys -->
+
+      <div class="subview" id="sv-gov_play">
+        <h3 style="margin:0 0 8px;font-size:13.8px;font-weight:800;">一、其他端也能直接抄的 5 个质量工程方法</h3>
+        <div class="g2" style="margin-bottom:10px;">
+          <div class="box blue">
+            <div class="box-h"><span>方法 1 · 复杂决策抽“纯规则函数”</span><span class="pill blue">可测 · 可懂</span></div>
+            <p class="box-p">不把判断逻辑埋进庞大页面里，而是单独抽成无副作用纯函数（如上屏裁决、通道选择）。<strong>人一眼能读懂规则，AI 也能针对断网/连点/撞锁补齐高覆盖边界单测。</strong></p>
+          </div>
+          <div class="box green">
+            <div class="box-h"><span>方法 2 · 多模型对抗审查 + 人做终审</span><span class="pill green">抓盲区</span></div>
+            <p class="box-p">重要改动不只靠单一视角，让不同 AI 模型先从性能、边界漏洞、简化代码三个维度独立挑刺再交叉辩论，<strong>最后由 POC 逐条验证真伪并按 ROI 拍板</strong>（本轮体检已借此提前挖出 2 个 P0 隐患）。</p>
+          </div>
+          <div class="box amber">
+            <div class="box-h"><span>方法 3 · 把“踩过的坑”沉淀为自动化检查</span><span class="pill amber">防复发</span></div>
+            <p class="box-p">复盘文档写完容易被遗忘。建议做法：<strong>线上每出现高优问题，争取 48 小时内沉淀成 CI 检查或回归单测</strong>，减少后续团队和 AI 再次踩坑。</p>
+          </div>
+          <div class="box red">
+            <div class="box-h"><span>方法 4 · 真机场景 + 量化指标验收</span><span class="pill red">重真实体感</span></div>
+            <p class="box-p">单测全绿不等于真机好用。发版前在真实微信/短信里连续跑 10 轮并校验量化耗时（P90 &lt; 2.5 秒），<strong>自动化跑完后由 POC 亲手拿真机体验签收</strong>。</p>
+          </div>
+        </div>
+        <div class="box soft blue" style="margin-bottom:13px;">
+          <div class="box-h"><span>方法 5 · 故障细颗粒归因 + 灰度开关设“保质期”</span><span class="pill blue">快定位 · 防臃肿</span></div>
+          <p class="box-p">尽量避免只报笼统的 “failed”，把失败拆清细分原因（采音 / 鉴权 / 断网 / 读回），提升定位效率；新灰度全量稳定约 2 周后及时安排清理老代码，避免新旧两套长期互相拖累。</p>
+        </div>
+
+        <h3 style="margin:0 0 8px;font-size:13.8px;font-weight:800;">二、人 × AI 协作边界参考</h3>
+        <table style="margin-bottom:13px;">
+          <thead>
+            <tr><th style="width:18%">研发环节</th><th style="width:41%">✅ 适合交给 AI 提效的事</th><th style="width:41%">👤 建议由人（POC）亲自把关的事</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>需求与方案</strong></td><td>查现有代码影响面、列备选方案与潜在风险点</td><td><strong>定义用户真实体感边界</strong>、判断是否值得做、拍板架构方向</td></tr>
+            <tr><td><strong>编码与评审</strong></td><td>写实现代码、补边界单测、跑多模型对抗初审</td><td><strong>读懂核心状态流转</strong>、核对 4 条原则、确认理解后再批准合并</td></tr>
+            <tr><td><strong>验收与发版</strong></td><td>跑自动化单测、跑真机连测与耗时门禁</td><td><strong>亲手真机实测</strong>弱网/连说/切 App 真实体验，做最终发版签收</td></tr>
+            <tr><td><strong>线上复盘</strong></td><td>自动拉取指标、按细因拆桶、初步聚类异常日志</td><td><strong>识破“表面好看”的假数据</strong>、定性根因、拍板回退或热修优先级</td></tr>
+          </tbody>
+        </table>
+
+        <div class="tldr amber" style="margin-bottom:0;">
+          <strong>实战闭环案例（30 秒看懂这套方法怎么运转）：</strong>线上观测到切出键盘超 60 秒偶发听写失败 → ① 通过细因定位到过期在线开关依赖与传输前未留音频 → ② 当天移除开关固化默认路径、补传输前保存与细因上报（<span style="font-family:var(--font-mono,monospace)">#1175</span>）→ ③ 顺手用多模型对抗体检，提前发现异常清理会先清掉音频的隐藏回潮 → ④ 补齐回归单测永久拦截，避免再次上线踩坑。
+        </div>
+
+        <div class="footnote">
+          <strong>本页数字说明：</strong>① <strong>2 个 P0 隐患</strong> 指 2026-12-08 对抗式代码审查核实的两条高优路径（异常清理前未移交音频、历史写库报错阻塞已返回文本上屏）。② <strong>60 秒</strong> 来自 <span style="font-family:var(--font-mono,monospace)">VOI-3457 / #1175</span> 原线上超时阈值；<strong>48 小时 / 10 轮 / 2.5 秒 / 2 周</strong> 同上页质量治理与验收标准。
+        </div>
+      </div><!-- /sv-gov_play -->
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: TROUBLESHOOTING, CONTRACTS & JARGON ==================== -->
+  <section class="panel" id="p-ops">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">线上出问题 5 分钟定位法 &amp; 团队协作约定</h2>
+        <span class="pill blue">日常执行 SOP</span>
+      </div>
+
+      <div class="g4" style="margin-bottom:14px;">
+        <div class="box soft">
+          <div class="step-num">1</div>
+          <div class="box-h">先定路线</div>
+          <p class="box-p">查这次录音走的是<strong>键盘直录</strong>还是<strong>主 App</strong>，直接看细分失败原因。</p>
+        </div>
+        <div class="box soft">
+          <div class="step-num">2</div>
+          <div class="box-h">核对编号</div>
+          <p class="box-p">用录音 ID 和会话编号串起两端日志，排除是不是连说导致错代丢弃。</p>
+        </div>
+        <div class="box soft">
+          <div class="step-num">3</div>
+          <div class="box-h">切清阶段</div>
+          <p class="box-p">一眼分清卡在 4 段的哪一段：<strong>起录 → 录音中 → 等云端 → 上屏读回</strong>。</p>
+        </div>
+        <div class="box soft">
+          <div class="step-num">4</div>
+          <div class="box-h">人拍板止血+建规则</div>
+          <p class="box-p">AI 可帮查日志写补丁，但<strong>根因定性、是否回退、以及 48h 内补进自动化规则，必须由 POC 亲自确认闭环</strong>。</p>
+        </div>
+      </div>
+
+      <div class="g2" style="margin-bottom:14px;">
+        <div class="box blue">
+          <div class="box-h">需要后端 / 桌面端一起守的 3 个约定</div>
+          <ul class="ul">
+            <li><strong>语音接口向后兼容 &amp; 压缩上传：</strong>升级协议只增不破；尽快打通键盘端压缩格式上传（上行体积直降 10 倍，弱网提速明显）。</li>
+            <li><strong>改写模式不静默降级：</strong>客户端声明是“语音改写”的请求，服务端返回保持改写语义，不按普通听写降级处理。</li>
+            <li><strong>会员与自学习以服务端为准：</strong>付费权益下发保持完整字段；用户撤销学到的词后，服务端负责不再重复学回来。</li>
+          </ul>
+        </div>
+        <div class="box amber">
+          <div class="box-h">灰度开关生命周期约定（控制代码膨胀）</div>
+          <ul class="ul">
+            <li><strong>开关带“保质期”：</strong>新灰度上线前登记目标全量日期和清理负责人。</li>
+            <li><strong>全量稳定约 2 周后清理旧代码：</strong>新方案跑稳两周及时开清理 PR 删除老分支，避免一套产品长期维护多套旧架构。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px;margin:0 0 8px;">
+        <h3 style="margin:0;font-size:13.8px;font-weight:800;">附：团队常见 24 项 iOS 技术术语速查（通俗解释版）</h3>
+        <span class="pill blue" id="gCount">显示 24 / 24 项</span>
+      </div>
+
+      <div class="g-bar no-print">
+        <div class="g-chips" id="gChips">
+          <button class="chip active" onclick="setGCat('ALL',this)">全部 (24)</button>
+          <button class="chip" onclick="setGCat('audio',this)">声音与录音 (6)</button>
+          <button class="chip" onclick="setGCat('net',this)">网络与容灾 (6)</button>
+          <button class="chip" onclick="setGCat('ios',this)">苹果双进程 (6)</button>
+          <button class="chip" onclick="setGCat('kb',this)">上屏与质量 (6)</button>
+        </div>
+        <input class="g-search" id="gSearch" type="text" placeholder="搜 DSP / PCM / WAL / PiP..." oninput="renderGlossary()"/>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th style="width:27%">听到的词</th><th style="width:73%">说人话其实就是什么？</th></tr>
+        </thead>
+        <tbody id="gBody"></tbody>
+      </table>
+
+      <div class="footnote">
+        <strong>本页数字说明：</strong>① <strong>5 分钟定位 / 48 小时闭环 / 全量稳定约 2 周清理</strong> 为团队排障与灰度开关生命周期治理建议。② <strong>97.5%+</strong> 来自 <span style="font-family:var(--font-mono,monospace)">VOI-3457</span> 线上观测口径；<strong>10 倍</strong> 为 PCM 与 Ogg Opus 语音压缩的理论体积比；<strong>5 秒有效期</strong> 为老链路跨进程指令默认过期阈值（防止过期指令误触发）。
+      </div>
+    </div>
+  </section>
+
+  </div><!-- /mode-share -->
+
+  <div class="mode-divider">📚 附录：技术深挖工程手册（origin/main @ 26f8fe2e7 · 7 板块 · 9 张交互架构图）</div>
+
+  <div class="mode-view" id="mode-deep">
+    <div class="tldr" style="margin-bottom:10px;">
+      <strong>技术深挖附录说明：</strong>本视图保留完整的工程交互架构图（基线 <span style="font-family:var(--font-mono,monospace)">origin/main @ 26f8fe2e7</span>），供研发同事按需下钻核对具体状态机、路由矩阵、读回证明与业务域代码位置；对外汇报或跨部门分享可直接切回顶部 <strong>「🎤 分享精简版」</strong>。
+    </div>
+    <div class="dtabs no-print">
+      <button class="dtab active" data-dt="dict" onclick="goDeepTab('dict')">1. 录音路由与听写 (3 图)</button>
+      <button class="dtab" data-dt="edit" onclick="goDeepTab('edit')">2. Voice Edit 改写 (2 图)</button>
+      <button class="dtab" data-dt="insert" onclick="goDeepTab('insert')">3. 上屏决策与读回 (2 图)</button>
+      <button class="dtab" data-dt="rt" onclick="goDeepTab('rt')">4. 运行时拓扑与 IPC</button>
+      <button class="dtab" data-dt="auth" onclick="goDeepTab('auth')">5. 鉴权 · 权益 · 引导</button>
+      <button class="dtab" data-dt="biz" onclick="goDeepTab('biz')">6. 7 大业务域速查</button>
+      <button class="dtab" data-dt="fmap" onclick="goDeepTab('fmap')">7. 产品 Feature Map</button>
+    </div>
+<section class="deep-panel active" id="d-p-dict">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">核心链路 1 · 录音双轨路由与 Dictation 听写（3 张视角图）</h2>
+        <span class="card-sub">已同步至 1.0.39 最新主干（#1159 / #1160 / #1161 / #1175 / #1176）</span>
+      </div>
+
+      <div class="note-bar green"><strong>一句话讲懂现状与方向：</strong><span class="code">#1175</span> 已正式下线实验开关，<strong>键盘内 WebAudio（Track A）已成为默认外部路径（承载 97.5%+ 外部流量）</strong>；Host 后台轨道（Track B）仅承接主 App 自宿主录音（Notes/Onboarding/教学）及极少数启动兜底，后续看数达标即退役外部 PiP 与 Wormhole。</div>
+
+      <!-- 4-Row Canonical Routing Matrix (Synced to 26f8fe2e7) -->
+      <div class="rmat-wrap">
+        <table class="rmat">
+          <colgroup>
+            <col style="width:16%"/>
+            <col style="width:27%"/>
+            <col style="width:24%"/>
+            <col style="width:33%"/>
+          </colgroup>
+          <thead>
+            <tr>
+              <th>路径（按麦克风进程）</th>
+              <th>何时命中（26f8fe2e7 最新）</th>
+              <th>音频 · WS 协议 · 预览</th>
+              <th>Stop 后 HTTP 竞速 &amp; 失败去向</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="color:var(--success,#15803d)">Track A<br/>键盘听写<br/><span style="font-weight:600;font-size:9.6px">（外部默认）</span></td>
+              <td><strong>默认开启（<span class="code">#1175</span> 已去 PostHog 开关门禁）</strong>：外部 App + Full Access + 有效账号作用域 + 无会议占麦</td>
+              <td>PCM ~80ms 批传 (<span class="code">#1137</span>)；WS 池化 (<span class="code">#1159</span>)；放行走 <span class="code">realtime_v1</span> (Protobuf 有预览)，否则 <span class="code">stt_v2</span> (无预览)</td>
+              <td>WS 先行 <strong>1.5s</strong>（收 <span class="code">commit_ack</span> 延至 <strong>2.4s</strong>；未就绪/失败立即对冲），HTTP 发 Ogg Opus（失败退 WAV），前台统一 <strong>25s</strong> + <span class="code">-1005</span> <strong>500ms</strong> 快补发 (<span class="code">#1161</span>)；传输前失败保留 PCM 进 <span class="code">.pendingRetry</span> (<span class="code">#1175</span>)</td>
+            </tr>
+            <tr>
+              <td style="color:var(--success,#15803d)">Track A<br/>键盘 Edit<br/><span style="font-weight:600;font-size:9.6px">（外部默认）</span></td>
+              <td>同上，且须为外部实时选区（非 mock 文档 / 非 <span class="code">usesLiveSelection==false</span>）并持有有效 <span class="code">editContext</span></td>
+              <td>缓存 PCM → Stop 后 <strong>32KB 离主线程发 WAV</strong> (<span class="code">#1160</span>)；固定 <span class="code">stt_v2</span>；<strong>无预览</strong></td>
+              <td>已补齐 <strong>HTTP 1x 救援 + Prewarm + 6s 停滞对冲</strong> (<span class="code">#1160</span>)；<strong>不进 Outbox</strong>；缺 <span class="code">editContext</span> 直接提示重选（不切 Track B）</td>
+            </tr>
+            <tr>
+              <td style="color:var(--primary,#2563eb)">Track B<br/>Host 听写</td>
+              <td>主 App 自宿主（Notes / Onboarding）、无有效共享态，或 Track A 启动期可恢复 AudioContext 故障兜底</td>
+              <td>默认 Ogg Opus V2（契约可切 PCM）；按灰度选 <span class="code">realtime_v1</span> 或 <span class="code">stt_v2</span></td>
+              <td><strong>前台可见统一 25s</strong>（含 <span class="code">streaming_never_started</span>，<span class="code">#1161</span>），后台/Outbox 保留 <strong>60s</strong>；HTTP ≤3 次 (5s/15s)；发前预落盘 <strong>Outbox</strong>（Notes 采集除外）</td>
+            </tr>
+            <tr>
+              <td style="color:var(--primary,#2563eb)">Track B<br/>Host Edit</td>
+              <td>Onboarding / Edit Lessons mock 文档、<span class="code">usesLiveSelection==false</span> 或自宿主 Edit</td>
+              <td>Ogg Opus V2 或 PCM 直通；固定 <span class="code">stt_v2</span>（Edit 排除 realtime）；<strong>无预览</strong></td>
+              <td>双通道皆败且有 HTTP 音频时按 <span class="code">VoiceEditSilentRetryPolicy</span> 静默重试 <strong>1 次</strong>；<strong>不进 Outbox</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="subbar no-print" id="sub-dict">
+        <span class="sub-label">切换视角：</span>
+        <button class="btn active" data-sv="d_seq" onclick="goDeepSub('dict','d_seq',this)">视角 A · 跨进程时序泳道</button>
+        <button class="btn" data-sv="d_dsp" onclick="goDeepSub('dict','d_dsp',this)">视角 B · 音频 DSP 与竞速管线</button>
+        <button class="btn" data-sv="d_fsm" onclick="goDeepSub('dict','d_fsm',this)">视角 C · VoiceSessionState 状态机</button>
+      </div>
+
+      <!-- VIEW 1A: CROSS-PROCESS SEQUENCE SWIMLANE -->
+      <div class="subview active" id="sv-d_seq">
+        <div class="svg-stage">
+          <svg viewBox="0 0 700 430" height="430">
+            <defs>
+              <marker id="sq-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success,#16a34a)"/></marker>
+              <marker id="sq-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary,#2563eb)"/></marker>
+              <marker id="sq-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warning,#d97706)"/></marker>
+            </defs>
+
+            <!-- 4 Actor Headers & Lifelines -->
+            <g>
+              <rect x="14" y="10" width="136" height="30" rx="6" fill="var(--card,#fff)" stroke="var(--border,#94a3b8)" stroke-width="1.3"/>
+              <text x="82" y="29" font-size="10" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">User / External App</text>
+              <line x1="82" y1="40" x2="82" y2="418" stroke="var(--border,#cbd5e1)" stroke-dasharray="4 4"/>
+
+              <rect x="174" y="10" width="160" height="30" rx="6" fill="rgba(22,163,74,0.1)" stroke="var(--success,#16a34a)" stroke-width="1.4"/>
+              <text x="254" y="29" font-size="10" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">Keyboard Extension</text>
+              <line x1="254" y1="40" x2="254" y2="418" stroke="var(--success,#16a34a)" stroke-opacity="0.35" stroke-dasharray="4 4"/>
+
+              <rect x="358" y="10" width="160" height="30" rx="6" fill="var(--accent-surface,rgba(37,99,235,0.1))" stroke="var(--primary,#2563eb)" stroke-width="1.4"/>
+              <text x="438" y="29" font-size="10" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">Host App (Keep-Alive)</text>
+              <line x1="438" y1="40" x2="438" y2="418" stroke="var(--primary,#2563eb)" stroke-opacity="0.35" stroke-dasharray="4 4"/>
+
+              <rect x="542" y="10" width="144" height="30" rx="6" fill="var(--warning-surface,rgba(217,119,6,0.1))" stroke="var(--warning,#d97706)" stroke-width="1.4"/>
+              <text x="614" y="29" font-size="10" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">Cloud WS / HTTP</text>
+              <line x1="614" y1="40" x2="614" y2="418" stroke="var(--warning,#d97706)" stroke-opacity="0.35" stroke-dasharray="4 4"/>
+            </g>
+
+            <!-- TRACK A BOX -->
+            <rect x="14" y="50" width="672" height="148" rx="8" fill="rgba(22,163,74,0.04)" stroke="var(--success,#16a34a)" stroke-width="1.2"/>
+            <text x="24" y="65" font-size="9.5" font-weight="800" fill="var(--success,#15803d)">Track A · 键盘内 WebAudio 直录（#1175 已固化为外部默认路径 · 覆盖外部听写与实时选区 Edit）</text>
+
+            <!-- A1 -->
+            <line x1="82" y1="84" x2="250" y2="84" stroke="var(--success,#16a34a)" stroke-width="1.6" marker-end="url(#sq-g)"/>
+            <text x="166" y="79" font-size="8.7" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">1. 外部 App 点麦（听写 / 实时 Edit）</text>
+            <!-- A2 self -->
+            <rect x="174" y="92" width="160" height="22" rx="4" fill="var(--card,#fff)" stroke="var(--success,#16a34a)"/>
+            <text x="254" y="106" font-size="8" font-weight="700" text-anchor="middle" fill="var(--success,#15803d)">2. 校验 FullAccess/账号 + WKWebView</text>
+            <!-- A3 -->
+            <line x1="254" y1="128" x2="610" y2="128" stroke="var(--success,#16a34a)" stroke-width="1.6" marker-end="url(#sq-g)"/>
+            <text x="432" y="123" font-size="8.3" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">3. PCM ~80ms 批传 → 池化 WS (#1159): realtime_v1(Protobuf) 或 stt_v2(PCM/32KB WAV #1160)</text>
+            <!-- A4 -->
+            <line x1="614" y1="152" x2="258" y2="152" stroke="var(--success,#16a34a)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#sq-g)"/>
+            <text x="436" y="147" font-size="8.2" font-weight="600" text-anchor="middle" fill="var(--success,#15803d)">4. 听写 1.5s/2.4s、Edit 6s 并行 HTTP 救援 (25s + -1005 500ms 补发 #1160/#1161)</text>
+            <!-- A5 -->
+            <line x1="254" y1="178" x2="86" y2="178" stroke="var(--success,#16a34a)" stroke-width="1.6" marker-end="url(#sq-g)"/>
+            <text x="170" y="173" font-size="8.6" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">5. TargetGate 核验 → insertText 上屏</text>
+
+            <!-- TRACK B BOX -->
+            <rect x="14" y="208" width="672" height="206" rx="8" fill="var(--accent-surface,rgba(37,99,235,0.04))" stroke="var(--primary,#2563eb)" stroke-width="1.2"/>
+            <text x="24" y="223" font-size="9.5" font-weight="800" fill="var(--primary,#2563eb)">Track B · Host 原生轨道（主 App 自宿主 Notes &amp; Onboarding / 非实时 Edit / 启动期回退兜底）</text>
+
+            <!-- B1 -->
+            <line x1="82" y1="242" x2="250" y2="242" stroke="var(--primary,#2563eb)" stroke-width="1.6" marker-end="url(#sq-b)"/>
+            <text x="166" y="237" font-size="8.6" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">1. 传统路径 / 自宿主 / 启动回退</text>
+            <!-- B2 -->
+            <line x1="254" y1="264" x2="434" y2="264" stroke="var(--primary,#2563eb)" stroke-width="1.6" marker-end="url(#sq-b)"/>
+            <text x="344" y="259" font-size="8.5" font-weight="700" text-anchor="middle" fill="var(--primary,#2563eb)">2. Wormhole(.controlCommandV2) / setup</text>
+            <!-- B3 -->
+            <line x1="438" y1="290" x2="610" y2="290" stroke="var(--primary,#2563eb)" stroke-width="1.6" marker-end="url(#sq-b)"/>
+            <text x="524" y="285" font-size="8.3" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">3. AVAudio→Ring→VAD(观测)→Opus/PCM→WS</text>
+            <!-- B4 -->
+            <line x1="254" y1="314" x2="434" y2="314" stroke="var(--warning,#d97706)" stroke-width="1.5" marker-end="url(#sq-a)"/>
+            <text x="344" y="309" font-size="8.5" font-weight="700" text-anchor="middle" fill="var(--warning,#b45309)">4. 用户点 Stop → stopRecording</text>
+            <!-- B5 -->
+            <line x1="614" y1="340" x2="442" y2="340" stroke="var(--primary,#2563eb)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#sq-b)"/>
+            <text x="528" y="335" font-size="8.3" font-weight="600" text-anchor="middle" fill="var(--primary,#2563eb)">5. WS 与 HTTP 并行竞速 (≤3次/60s, #1140)</text>
+            <!-- B6 -->
+            <line x1="438" y1="366" x2="258" y2="366" stroke="var(--primary,#2563eb)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#sq-b)"/>
+            <text x="348" y="361" font-size="8.4" font-weight="700" text-anchor="middle" fill="var(--primary,#2563eb)">6. ResultDispatcher→AppGroup→ResultPolling</text>
+            <!-- B7 -->
+            <line x1="254" y1="394" x2="86" y2="394" stroke="var(--primary,#2563eb)" stroke-width="1.6" marker-end="url(#sq-b)"/>
+            <text x="170" y="389" font-size="8.6" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">7. TerminalPolicy 裁决 → 上屏 / 回读</text>
+          </svg>
+        </div>
+        <div class="g2">
+          <div class="spec green"><div class="spec-t">Track A 关键边界（键盘侧 · #1128 / #1129）</div><div class="spec-b">录音识别期不经 Host，但须提前持有 Host 发布的共享准入租约。<strong>仅启动期、首帧有效 PCM 前的可恢复 AudioContext 故障</strong>（<span class="code">InvalidStateError / PCMStalled / ZeroOnlyPCM</span>）经 <span class="code">KeyboardWebAudioMicrophoneRetirement</span> 释麦后切 Track B；<span class="code">edit_context_unavailable</span> 直接快速失败提示重选，<strong>不切轨</strong>。</div></div>
+          <div class="spec blue"><div class="spec-t">Track B 关键边界（Host 侧 · #1140）</div><div class="spec-b">Host 先由 <span class="code">RecognitionCompletionCoordinator</span> 选出 WS/HTTP 赢家，再由 <span class="code">BackgroundRecordingService</span> 依次执行 <span class="code">CompletionSuccessAudioGuard</span>、取消检查与同步终态认领，通过后经 <span class="code">BackgroundRecordingResultDispatcher</span> 写入 App Group 信封。</div></div>
+        </div>
+      </div>
+
+      <!-- VIEW 1B: AUDIO DSP & WIRE PROTOCOL PIPELINE -->
+      <div class="subview" id="sv-d_dsp">
+        <div class="svg-stage">
+          <svg viewBox="0 0 700 340" height="340">
+            <defs>
+              <marker id="dsp-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary,#2563eb)"/></marker>
+              <marker id="dsp-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warning,#d97706)"/></marker>
+              <marker id="dsp-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success,#16a34a)"/></marker>
+            </defs>
+
+            <!-- Row 1: DSP Stages -->
+            <text x="14" y="20" font-size="10" font-weight="800" fill="var(--primary,#2563eb)">阶段 1 · Host 音频 DSP 与双协议上行（StreamingAudioPipeline · 1,610 LOC）</text>
+
+            <rect x="14" y="30" width="128" height="72" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.4"/>
+            <text x="78" y="49" font-size="9.3" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">AVAudio → RingBuf</text>
+            <text x="78" y="64" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#64748b)">16kHz Int16 PCM</text>
+            <text x="78" y="79" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#64748b)">写入 AudioRingBuffer</text>
+            <text x="78" y="94" font-size="7.7" text-anchor="middle" fill="var(--primary,#2563eb)">溢出丢弃超额新样本</text>
+
+            <rect x="160" y="30" width="144" height="72" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.4"/>
+            <text x="232" y="49" font-size="9.3" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">StreamingVADProcessor</text>
+            <text x="232" y="64" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#64748b)">SileroVAD (ONNX 512窗)</text>
+            <text x="232" y="79" font-size="8" font-weight="700" text-anchor="middle" fill="var(--success,#15803d)">默认 .recallOptimized 全帧传</text>
+            <text x="232" y="94" font-size="7.6" text-anchor="middle" fill="var(--muted-foreground,#64748b)">产出人声证据（legacy才滤静音）</text>
+
+            <rect x="322" y="30" width="146" height="72" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.4"/>
+            <text x="395" y="49" font-size="9.3" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">OpusV2 / PCM 直通</text>
+            <text x="395" y="64" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#64748b)">默认封 Ogg Opus Pages</text>
+            <text x="395" y="79" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#64748b)">模型契约可切 PCM 直通</text>
+            <text x="395" y="94" font-size="7.6" text-anchor="middle" fill="var(--warning,#b45309)">异常或关新架构降级 V1</text>
+
+            <rect x="486" y="30" width="200" height="72" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.4"/>
+            <text x="586" y="49" font-size="9.3" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">WebSocket 双协议上行</text>
+            <text x="586" y="64" font-size="8.1" text-anchor="middle" fill="var(--primary,#2563eb)">• realtime_v1: Protobuf (灰度听写)</text>
+            <text x="586" y="79" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">• stt_v2: JSON控制 + 二进制帧</text>
+            <text x="586" y="94" font-size="7.7" text-anchor="middle" fill="var(--muted-foreground,#64748b)">（Edit 与非 realtime 听写固定 stt_v2）</text>
+
+            <line x1="142" y1="66" x2="160" y2="66" stroke="var(--primary,#2563eb)" stroke-width="1.6" marker-end="url(#dsp-b)"/>
+            <line x1="304" y1="66" x2="322" y2="66" stroke="var(--primary,#2563eb)" stroke-width="1.6" marker-end="url(#dsp-b)"/>
+            <line x1="468" y1="66" x2="486" y2="66" stroke="var(--primary,#2563eb)" stroke-width="1.6" marker-end="url(#dsp-b)"/>
+
+            <!-- Row 2: Completion Race & Rescue -->
+            <text x="14" y="130" font-size="10" font-weight="800" fill="var(--warning,#b45309)">阶段 2 · Host Stop 后双通道并行竞速 + BRS 守卫交付（Outbox 为发前预落盘保险，非第 3 竞速通道）</text>
+
+            <rect x="14" y="142" width="186" height="54" rx="8" fill="rgba(22,163,74,0.08)" stroke="var(--success,#16a34a)" stroke-width="1.4"/>
+            <text x="107" y="161" font-size="9.2" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">通道 1：Host WebSocket</text>
+            <text x="107" y="176" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">等待 transcription.processed</text>
+            <text x="107" y="189" font-size="7.8" text-anchor="middle" fill="var(--muted-foreground,#64748b)">中途断连仅预热 HTTP 连接</text>
+
+            <rect x="14" y="206" width="186" height="54" rx="8" fill="var(--warning-surface,rgba(217,119,6,0.1))" stroke="var(--warning,#d97706)" stroke-width="1.4"/>
+            <text x="107" y="225" font-size="9.2" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">通道 2：Host HTTP Rescue</text>
+            <text x="107" y="240" font-size="7.9" text-anchor="middle" fill="var(--muted-foreground,#475569)">流式编码就绪后并行加入 (未建流则直发)</text>
+            <text x="107" y="253" font-size="7.8" font-weight="700" text-anchor="middle" fill="var(--success,#15803d)">≤3次(5s/15s) · 无状态连接复用(#1140)</text>
+
+            <rect x="14" y="270" width="186" height="52" rx="8" fill="var(--card,#fff)" stroke="var(--border,#94a3b8)" stroke-dasharray="4 3" stroke-width="1.3"/>
+            <text x="107" y="289" font-size="9" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">旁路保险：Outbox 预落盘</text>
+            <text x="107" y="303" font-size="7.9" text-anchor="middle" fill="var(--muted-foreground,#64748b)">HTTP 起跑发前预落盘（排除 Edit/Notes）</text>
+            <text x="107" y="316" font-size="7.7" text-anchor="middle" fill="var(--muted-foreground,#64748b)">Drainer 在前台/联网/鉴权就绪补传</text>
+
+            <!-- Coordinator Box -->
+            <rect x="242" y="156" width="208" height="148" rx="10" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.7"/>
+            <text x="346" y="176" font-size="9.8" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">1. CompletionCoordinator</text>
+            <text x="346" y="192" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">仅裁决 WS vs HTTP 首个胜出者</text>
+            <rect x="254" y="202" width="184" height="42" rx="6" fill="var(--secondary,#f8fafc)" stroke="var(--border,#cbd5e1)"/>
+            <text x="346" y="218" font-size="8.4" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">2. BRS 执行 AudioGuard</text>
+            <text x="346" y="232" font-size="7.7" text-anchor="middle" fill="var(--muted-foreground,#64748b)">核验有效语音证据，拦假空结果转失败</text>
+            <rect x="254" y="252" width="184" height="42" rx="6" fill="var(--secondary,#f8fafc)" stroke="var(--warning,#d97706)"/>
+            <text x="346" y="268" font-size="8.4" font-weight="700" text-anchor="middle" fill="var(--warning,#b45309)">3. BRS 取消检查 &amp; 终态认领</text>
+            <text x="346" y="282" font-size="7.7" text-anchor="middle" fill="var(--muted-foreground,#64748b)">同步锁死本代终态，再写历史/发信封</text>
+
+            <!-- Outputs -->
+            <rect x="492" y="164" width="194" height="58" rx="8" fill="rgba(22,163,74,0.08)" stroke="var(--success,#16a34a)" stroke-width="1.4"/>
+            <text x="589" y="185" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">.deliverSuccess(winner)</text>
+            <text x="589" y="201" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">分步发布结果信封 + 持久化历史</text>
+            <text x="589" y="214" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#64748b)">唤醒 Keyboard 轮询上屏</text>
+
+            <rect x="492" y="238" width="194" height="62" rx="8" fill="var(--destructive-surface,rgba(220,38,38,0.08))" stroke="var(--destructive,#dc2626)" stroke-width="1.4"/>
+            <text x="589" y="258" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--destructive,#dc2626)">.finishAsFailure(key)</text>
+            <text x="589" y="274" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">仅 Edit 检 VoiceEditSilentRetryPolicy (1x)</text>
+            <text x="589" y="288" font-size="7.9" text-anchor="middle" fill="var(--muted-foreground,#64748b)">否则发错误通知（符合条件听写留 Outbox）</text>
+
+            <g fill="none" stroke-width="1.6">
+              <path d="M 200 169 L 222 169 L 222 195 L 242 195" stroke="var(--success,#16a34a)" marker-end="url(#dsp-g)"/>
+              <path d="M 200 233 L 242 233" stroke="var(--warning,#d97706)" marker-end="url(#dsp-a)"/>
+              <path d="M 107 260 L 107 270" stroke="var(--border,#94a3b8)" stroke-dasharray="3 2"/>
+              <path d="M 450 193 L 492 193" stroke="var(--success,#16a34a)" marker-end="url(#dsp-g)"/>
+              <path d="M 450 269 L 492 269" stroke="var(--warning,#d97706)" marker-end="url(#dsp-a)"/>
+            </g>
+          </svg>
+        </div>
+        <div class="g2">
+          <div class="spec green"><div class="spec-t">Track A 预算与重试（键盘默认外部路径 · #1159 / #1160 / #1161 / #1175）</div><div class="spec-b">全量前台预算统一为 <strong>25s</strong>（<span class="code">#1161</span>，含 <span class="code">streaming_never_started</span>）+<span class="code">-1005</span> 断网 <strong>500ms</strong> 快救；WS 走独立 <span class="code">SessionPool</span>（<span class="code">#1159</span>）；听写 WS 先行 <strong>1.5s</strong>（收 <span class="code">commit_ack</span> 延至 <strong>2.4s</strong>）后 Ogg/WAV HTTP 1x 对冲；Edit 新增 <strong>6s</strong> <span class="code">editHeadStart</span> + 1x HTTP 救援与 32KB 流式分片（<span class="code">#1160</span>）；采音失败预存 <span class="code">.pendingRetry</span> 并报 <span class="code">failure_subreason</span>（<span class="code">#1175</span>）。</div></div>
+          <div class="spec blue"><div class="spec-t">Track B 预算与重试（Host 侧 · #1140 / #1161）</div><div class="spec-b">前台可见等待预算收口至 <strong>25s</strong>（<span class="code">#1161</span>），后台与 Outbox 仍保 <strong>60s</strong>（<span class="code">completionRaceMaxWaitTimeout</span>）；<span class="code">processingWatchdogTimeout = 10s</span>、<span class="code">emptyHTTPResultGraceTimeout = 2s</span>；HTTP Rescue 最多 <strong>3 次</strong>（5s/15s 退避），复用无状态连接（<span class="code">#1140</span>，记录 h2/http1.1/h3 协商结果）。</div></div>
+        </div>
+      </div>
+
+      <!-- VIEW 1C: VOICE SESSION STATE MACHINE (8 STATES) -->
+      <div class="subview" id="sv-d_fsm">
+        <div class="svg-stage">
+          <svg viewBox="0 0 700 316" height="316">
+            <defs>
+              <marker id="f-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary,#2563eb)"/></marker>
+              <marker id="f-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success,#16a34a)"/></marker>
+              <marker id="f-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--destructive,#dc2626)"/></marker>
+            </defs>
+
+            <text x="14" y="20" font-size="10" font-weight="800" fill="var(--foreground,#0f172a)">Host 识别会话状态机 · BackgroundRecordingSessionCoordinator（8 态 + Generation 守卫）</text>
+
+            <!-- Active Region Box -->
+            <rect x="190" y="34" width="382" height="128" rx="10" fill="var(--accent-surface,rgba(37,99,235,0.05))" stroke="var(--primary,#2563eb)" stroke-dasharray="5 3"/>
+            <text x="381" y="50" font-size="9" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">isRecognitionSessionActive == true（绑定单调 activeGeneration: Int64）</text>
+
+            <!-- States Row 1 -->
+            <rect x="14" y="68" width="66" height="38" rx="19" fill="var(--card,#fff)" stroke="var(--border,#94a3b8)" stroke-width="1.4"/><text x="47" y="91" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">.idle</text>
+            <rect x="102" y="68" width="72" height="38" rx="19" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.4"/><text x="138" y="91" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">.ready</text>
+
+            <rect x="202" y="68" width="84" height="38" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.5"/><text x="244" y="85" font-size="9.2" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">.starting</text><text x="244" y="98" font-size="8" text-anchor="middle" fill="var(--primary,#2563eb)">(gen)</text>
+            <rect x="304" y="68" width="84" height="38" rx="8" fill="rgba(22,163,74,0.1)" stroke="var(--success,#16a34a)" stroke-width="1.5"/><text x="346" y="85" font-size="9.2" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">.recording</text><text x="346" y="98" font-size="8" text-anchor="middle" fill="var(--success,#15803d)">(gen)</text>
+            <rect x="406" y="68" width="74" height="38" rx="8" fill="var(--card,#fff)" stroke="var(--warning,#d97706)" stroke-width="1.5"/><text x="443" y="85" font-size="9.2" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">.stopping</text><text x="443" y="98" font-size="8" text-anchor="middle" fill="var(--warning,#b45309)">(gen)</text>
+            <rect x="498" y="68" width="66" height="38" rx="8" fill="var(--warning-surface,rgba(217,119,6,0.14))" stroke="var(--warning,#d97706)" stroke-width="1.6"/><text x="531" y="85" font-size="8.8" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">.processing</text><text x="531" y="98" font-size="8" text-anchor="middle" fill="var(--warning,#b45309)">(gen)</text>
+
+            <!-- Terminal States -->
+            <rect x="592" y="42" width="96" height="42" rx="8" fill="rgba(22,163,74,0.12)" stroke="var(--success,#16a34a)" stroke-width="1.6"/>
+            <text x="640" y="60" font-size="9.4" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">.completed</text>
+            <text x="640" y="74" font-size="7.8" text-anchor="middle" fill="var(--success,#15803d)">瞬时态 → 立即回 .ready</text>
+
+            <rect x="592" y="106" width="96" height="42" rx="8" fill="var(--destructive-surface,rgba(220,38,38,0.12))" stroke="var(--destructive,#dc2626)" stroke-width="1.6"/>
+            <text x="640" y="124" font-size="9.4" font-weight="800" text-anchor="middle" fill="var(--destructive,#dc2626)">.failed</text>
+            <text x="640" y="138" font-size="8" text-anchor="middle" fill="var(--destructive,#dc2626)">(gen, reason)</text>
+
+            <!-- Main Transitions -->
+            <g fill="none" stroke-width="1.5">
+              <line x1="80" y1="87" x2="102" y2="87" stroke="var(--primary,#2563eb)" marker-end="url(#f-b)"/>
+              <line x1="174" y1="87" x2="202" y2="87" stroke="var(--primary,#2563eb)" marker-end="url(#f-b)"/>
+              <line x1="286" y1="87" x2="304" y2="87" stroke="var(--success,#16a34a)" marker-end="url(#f-g)"/>
+              <line x1="388" y1="87" x2="406" y2="87" stroke="var(--primary,#2563eb)" marker-end="url(#f-b)"/>
+              <line x1="480" y1="87" x2="498" y2="87" stroke="var(--primary,#2563eb)" marker-end="url(#f-b)"/>
+              <path d="M 564 78 L 592 63" stroke="var(--success,#16a34a)" marker-end="url(#f-g)"/>
+              <path d="M 564 96 L 592 124" stroke="var(--destructive,#dc2626)" marker-end="url(#f-r)"/>
+              <!-- Return edge: .completed -> .ready -->
+              <path d="M 640 42 L 640 26 L 138 26 L 138 68" stroke="var(--success,#16a34a)" stroke-dasharray="4 3" marker-end="url(#f-g)"/>
+              <!-- Cancel return edge -> .ready -->
+              <path d="M 381 162 L 381 174 L 138 174 L 138 106" stroke="var(--muted-foreground,#64748b)" stroke-dasharray="3 3" marker-end="url(#f-b)"/>
+            </g>
+
+            <!-- Edge Labels -->
+            <g font-size="7.5" font-weight="700" fill="var(--muted-foreground,#64748b)" text-anchor="middle">
+              <text x="188" y="122">startRequested</text>
+              <text x="295" y="122">recordingStarted</text>
+              <text x="397" y="122">stopRequested</text>
+              <text x="489" y="122">uploadFinished</text>
+              <text x="255" y="170">cancelRequested → .ready（serviceReset → .idle 清零 gen）</text>
+            </g>
+
+            <!-- Guard Rules Cards inside SVG bottom -->
+            <rect x="14" y="190" width="214" height="114" rx="8" fill="var(--card,#fff)" stroke="var(--success,#16a34a)"/>
+            <text x="24" y="208" font-size="9.2" font-weight="800" fill="var(--success,#15803d)">防串号守卫 &amp; #1141 两层机制</text>
+            <text x="24" y="224" font-size="8.1" fill="var(--muted-foreground,#475569)">• processed 仅在匹配 .processing 接收，</text>
+            <text x="24" y="237" font-size="8.1" fill="var(--muted-foreground,#475569)">  错代拒收并记 warning 日志</text>
+            <text x="24" y="252" font-size="8.1" fill="var(--muted-foreground,#475569)">• #1141 Host 层：App 内前台短点非 Edit</text>
+            <text x="24" y="265" font-size="8.1" fill="var(--muted-foreground,#475569)">  听写可淘汰已标记离场的旧代</text>
+            <text x="24" y="280" font-size="8.1" font-weight="700" fill="var(--success,#15803d)">• 键盘原地替换卡死 processing 仅限</text>
+            <text x="24" y="293" font-size="8.1" font-weight="700" fill="var(--success,#15803d)">  已准入 Onboarding 练习短点（隔离后）</text>
+
+            <rect x="242" y="190" width="214" height="114" rx="8" fill="var(--card,#fff)" stroke="var(--warning,#d97706)"/>
+            <text x="252" y="208" font-size="9.2" font-weight="800" fill="var(--warning,#b45309)">Host Watchdog 与取消边界</text>
+            <text x="252" y="224" font-size="8.1" fill="var(--muted-foreground,#475569)">• cancelRequested 立即回 .ready 并拦晚到</text>
+            <text x="252" y="238" font-size="8.1" fill="var(--muted-foreground,#475569)">• Host processingWatchdog = 10s：</text>
+            <text x="252" y="251" font-size="8.1" fill="var(--muted-foreground,#475569)">  可被拦截；未拦截则经 .completed→.ready</text>
+            <text x="252" y="266" font-size="8.1" fill="var(--muted-foreground,#475569)">• 键盘侧 KeyboardSessionWatchdog 仅判</text>
+            <text x="252" y="279" font-size="8.1" font-weight="700" fill="var(--destructive,#dc2626)">  起录等待超时，从不按 processing 强杀</text>
+            <text x="252" y="294" font-size="8.1" fill="var(--muted-foreground,#475569)">• serviceReset 强制清空回归 .idle</text>
+
+            <rect x="470" y="190" width="216" height="114" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)"/>
+            <text x="480" y="208" font-size="9.2" font-weight="800" fill="var(--primary,#2563eb)">跨进程检查点与两端预算隔离</text>
+            <text x="480" y="224" font-size="8.1" fill="var(--muted-foreground,#475569)">• didReach(checkpoint, gen) 透传阶段</text>
+            <text x="480" y="238" font-size="8.1" fill="var(--muted-foreground,#475569)">• Host：race 上限 60s / 空 HTTP 宽限 2s</text>
+            <text x="480" y="252" font-size="8.1" fill="var(--muted-foreground,#475569)">  HTTP Rescue 最多 3 次 (5s/15s 退避)</text>
+            <text x="480" y="267" font-size="8.1" fill="var(--muted-foreground,#475569)">• 键盘 Track A 另走 UUID+负 gen(-seq)：</text>
+            <text x="480" y="280" font-size="8.1" fill="var(--muted-foreground,#475569)">  Stop 25s + 1x 条件补发 (#1129)</text>
+            <text x="480" y="294" font-size="8.1" fill="var(--muted-foreground,#475569)">• 严禁混用重试(新 gen)与恢复(旧 gen)</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+<section class="deep-panel" id="d-p-edit">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">核心链路 2 · Voice Edit 语音改写多视角拆解（2 张独立视角图）</h2>
+        <span class="card-sub">拆清「为什么选区捕获需要增量光标探针」以及「锚点替换 + 快照 Undo 如何防删错字与防误判」</span>
+      </div>
+
+      <div class="subbar no-print" id="sub-edit">
+        <span class="sub-label">切换视角：</span>
+        <button class="btn active" data-sv="e_cap" onclick="goDeepSub('edit','e_cap',this)">视角 A · 选区探测与上下文捕获</button>
+        <button class="btn" data-sv="e_apply" onclick="goDeepSub('edit','e_apply',this)">视角 B · 锚点替换与快照 Undo/Redo</button>
+      </div>
+
+      <!-- VIEW 2A: SELECTION CAPTURE & MOVEMENT LEDGER -->
+      <div class="subview active" id="sv-e_cap">
+        <div class="svg-stage">
+          <svg viewBox="0 0 700 300" height="300">
+            <defs>
+              <marker id="ec-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary,#2563eb)"/></marker>
+              <marker id="ec-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success,#16a34a)"/></marker>
+              <marker id="ec-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warning,#d97706)"/></marker>
+            </defs>
+
+            <text x="14" y="20" font-size="10" font-weight="800" fill="var(--primary,#2563eb)">VoiceEditSelectionCapturePolicy (3,915 LOC) · 绕开 iOS Proxy 无全文 API 的精确上下文探测</text>
+
+            <!-- Step 1 -->
+            <rect x="14" y="34" width="142" height="86" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.5"/>
+            <text x="85" y="54" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">1. 初始快照采集</text>
+            <text x="85" y="70" font-size="8.2" text-anchor="middle" fill="var(--muted-foreground,#64748b)">DocumentProxyProvider</text>
+            <text x="85" y="84" font-size="8.2" text-anchor="middle" fill="var(--muted-foreground,#64748b)">读 documentIdentifier</text>
+            <text x="85" y="98" font-size="8.2" text-anchor="middle" fill="var(--muted-foreground,#64748b)">before / selected / after</text>
+            <text x="85" y="112" font-size="8" font-weight="700" text-anchor="middle" fill="var(--primary,#2563eb)">检查 isContextReadable</text>
+
+            <!-- Decision Diamond Box -->
+            <rect x="180" y="42" width="132" height="70" rx="8" fill="var(--warning-surface,rgba(217,119,6,0.1))" stroke="var(--warning,#d97706)" stroke-width="1.5"/>
+            <text x="246" y="64" font-size="9.2" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">上下文完整可读？</text>
+            <text x="246" y="80" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">微信/Outlook/Safari 常出现</text>
+            <text x="246" y="94" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">窗口截断或 selectedText 缺失</text>
+
+            <!-- Branch Yes -->
+            <rect x="342" y="32" width="160" height="58" rx="8" fill="rgba(22,163,74,0.08)" stroke="var(--success,#16a34a)" stroke-width="1.4"/>
+            <text x="422" y="51" font-size="9.3" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">快速路径：直出 Snapshot</text>
+            <text x="422" y="66" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">零光标移动 · 直接拼装</text>
+            <text x="422" y="80" font-size="8" text-anchor="middle" fill="var(--success,#15803d)">VoiceEditDocumentContextSnapshot</text>
+
+            <!-- Branch No: Movement Ledger -->
+            <rect x="342" y="104" width="160" height="94" rx="8" fill="var(--card,#fff)" stroke="var(--warning,#d97706)" stroke-width="1.5"/>
+            <text x="422" y="122" font-size="9.1" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">增量探针：MovementLedger</text>
+            <text x="422" y="137" font-size="7.8" text-anchor="middle" fill="var(--muted-foreground,#475569)">1. VoiceEditSelectionCaptureStep</text>
+            <text x="422" y="151" font-size="7.9" text-anchor="middle" fill="var(--muted-foreground,#475569)">2. 区分已证实与暂估位移账本</text>
+            <text x="422" y="165" font-size="7.9" text-anchor="middle" fill="var(--muted-foreground,#475569)">3. 尽力回位（未确认则降级标记）</text>
+            <text x="422" y="179" font-size="7.8" text-anchor="middle" fill="var(--muted-foreground,#475569)">4. 丢选区/锚点歧义/位移矛盾→拒发</text>
+            <text x="422" y="192" font-size="7.5" font-weight="700" text-anchor="middle" fill="var(--destructive,#dc2626)">VoiceEditSelectionCaptureFailureReason</text>
+
+            <!-- Step 3: Request Framing -->
+            <rect x="528" y="48" width="158" height="142" rx="9" fill="var(--accent-surface,rgba(37,99,235,0.08))" stroke="var(--primary,#2563eb)" stroke-width="1.6"/>
+            <text x="607" y="70" font-size="9.6" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">锁定 Edit 请求语义</text>
+            <text x="607" y="90" font-size="8.3" text-anchor="middle" fill="var(--foreground,#0f172a)">RecognitionRequestModePolicy</text>
+            <text x="607" y="106" font-size="8.2" text-anchor="middle" fill="var(--muted-foreground,#475569)">• modeForStart = "edit"</text>
+            <text x="607" y="122" font-size="8.2" text-anchor="middle" fill="var(--muted-foreground,#475569)">• 绑定 PendingEditTarget</text>
+            <text x="607" y="138" font-size="8.2" text-anchor="middle" fill="var(--muted-foreground,#475569)">• 发 voice_edit_context_sent</text>
+            <rect x="538" y="150" width="138" height="30" rx="6" fill="var(--card,#fff)" stroke="var(--destructive,#dc2626)"/>
+            <text x="607" y="163" font-size="8" font-weight="800" text-anchor="middle" fill="var(--destructive,#dc2626)">关键契约：请求意图权威</text>
+            <text x="607" y="175" font-size="7.6" text-anchor="middle" fill="var(--muted-foreground,#475569)">服务端漏回 mode 也不降级听写</text>
+
+            <!-- Bottom Guardrail -->
+            <rect x="14" y="216" width="672" height="72" rx="8" fill="var(--card,#fff)" stroke="var(--border,#cbd5e1)"/>
+            <text x="26" y="235" font-size="9.4" font-weight="800" fill="var(--foreground,#0f172a)">核心代码契约（VoiceEditPolicies.swift:56-74 · VoiceEditTransportPolicy.allowsWebAudio）</text>
+            <text x="26" y="253" font-size="8.3" fill="var(--muted-foreground,#475569)">• 意图锁定：只要 requestMode == "edit"，永远锁定返回 "edit"，选区/锚点不满足时返回 editApplicationFailure，绝不退化为普通插入。</text>
+            <text x="26" y="268" font-size="8.3" fill="var(--muted-foreground,#475569)">• 双轨路由：外部实时选区 Edit 默认走 Track A（#1175 已退役灰度，#1160 补齐 6s head-start + 1x HTTP 救援与 32KB WAV 分片；不进 Outbox）；自宿主/模拟文档走 Track B。</text>
+
+            <g fill="none" stroke-width="1.6">
+              <line x1="156" y1="77" x2="180" y2="77" stroke="var(--primary,#2563eb)" marker-end="url(#ec-b)"/>
+              <path d="M 312 62 L 342 62" stroke="var(--success,#16a34a)" marker-end="url(#ec-g)"/>
+              <path d="M 312 94 L 326 94 L 326 146 L 342 146" stroke="var(--warning,#d97706)" marker-end="url(#ec-a)"/>
+              <path d="M 502 62 L 515 62 L 515 96 L 528 96" stroke="var(--success,#16a34a)" marker-end="url(#ec-g)"/>
+              <path d="M 502 146 L 528 146" stroke="var(--warning,#d97706)" marker-end="url(#ec-a)"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- VIEW 2B: ANCHOR REPLACEMENT & SNAPSHOT UNDO/REDO -->
+      <div class="subview" id="sv-e_apply">
+        <div class="svg-stage">
+          <svg viewBox="0 0 700 300" height="300">
+            <defs>
+              <marker id="ea-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary,#2563eb)"/></marker>
+              <marker id="ea-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success,#16a34a)"/></marker>
+              <marker id="ea-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--destructive,#dc2626)"/></marker>
+            </defs>
+
+            <text x="14" y="20" font-size="10" font-weight="800" fill="var(--success,#15803d)">KVC+VoiceEditSelectionApplication (1,370) + KVC+MutationUndoRedo (1,593) · 原子替换与快照撤销</text>
+
+            <!-- 4 Horizontal Boxes -->
+            <rect x="14" y="36" width="150" height="106" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.5"/>
+            <text x="89" y="55" font-size="9.4" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">1. 目标与结果身份核验</text>
+            <text x="89" y="72" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">比对 documentIdentifier</text>
+            <text x="89" y="87" font-size="8" text-anchor="middle" fill="var(--destructive,#dc2626)">• 切框不匹配 → 拒写</text>
+            <text x="89" y="100" font-size="7.6" text-anchor="middle" fill="var(--muted-foreground,#64748b)">(context_document_mismatch)</text>
+            <text x="89" y="115" font-size="8" text-anchor="middle" fill="var(--warning,#b45309)">• 校验 resultSeq/gen/audioID</text>
+            <text x="89" y="130" font-size="7.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">防切输入框后错删他人正文</text>
+
+            <rect x="186" y="36" width="154" height="106" rx="8" fill="var(--card,#fff)" stroke="var(--success,#16a34a)" stroke-width="1.5"/>
+            <text x="263" y="55" font-size="9.4" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">2. 选区直替 / 锚点替换</text>
+            <text x="263" y="72" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">记录 preMutationSnapshot</text>
+            <text x="263" y="87" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">• 选区仍在：直调 insertText</text>
+            <text x="263" y="102" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">• 锚点路径：相邻删旧 + 写新</text>
+            <text x="263" y="117" font-size="7.9" text-anchor="middle" fill="var(--muted-foreground,#475569)">获准写入可直调 proxy API</text>
+            <text x="263" y="132" font-size="7.8" font-weight="700" text-anchor="middle" fill="var(--success,#15803d)">写入后进入结果读回检查</text>
+
+            <rect x="362" y="36" width="152" height="106" rx="8" fill="var(--warning-surface,rgba(217,119,6,0.08))" stroke="var(--warning,#d97706)" stroke-width="1.5"/>
+            <text x="438" y="55" font-size="9.4" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">3. 替换结果终态</text>
+            <text x="438" y="73" font-size="8.2" text-anchor="middle" fill="var(--success,#15803d)">读回匹配 → 确认成功</text>
+            <text x="438" y="89" font-size="8.2" text-anchor="middle" fill="var(--warning,#b45309)">读回未确认 →</text>
+            <text x="438" y="104" font-size="8" font-weight="700" text-anchor="middle" fill="var(--warning,#b45309)">action_replacement_unverified</text>
+            <text x="438" y="120" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">独立终态：不弹听写提示</text>
+            <text x="438" y="134" font-size="8" font-weight="700" text-anchor="middle" fill="var(--destructive,#dc2626)">已发写即禁止二次自动替换</text>
+
+            <rect x="536" y="36" width="150" height="106" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.5"/>
+            <text x="611" y="55" font-size="9.4" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">4. 变更记录与撤销栈</text>
+            <text x="611" y="72" font-size="7.4" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">KeyboardMutationRecordingCapture</text>
+            <text x="611" y="88" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">存 pre/post 快照或后缀凭证</text>
+            <text x="611" y="103" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">支持 performUndo / Redo</text>
+            <text x="611" y="118" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">允许报告部分修改未确认</text>
+            <text x="611" y="133" font-size="7.7" font-weight="700" text-anchor="middle" fill="var(--success,#15803d)">#1112 显式归因 Undo 删</text>
+
+            <g stroke-width="1.6">
+              <line x1="164" y1="89" x2="186" y2="89" stroke="var(--primary,#2563eb)" marker-end="url(#ea-b)"/>
+              <line x1="340" y1="89" x2="362" y2="89" stroke="var(--success,#16a34a)" marker-end="url(#ea-g)"/>
+              <line x1="514" y1="89" x2="536" y2="89" stroke="var(--primary,#2563eb)" marker-end="url(#ea-b)"/>
+            </g>
+
+            <!-- Undo Safety Box -->
+            <rect x="14" y="162" width="672" height="122" rx="9" fill="var(--secondary,#f8fafc)" stroke="var(--border,#cbd5e1)"/>
+            <text x="26" y="182" font-size="9.6" font-weight="800" fill="var(--foreground,#0f172a)">Undo/Redo 双非盲删路径 vs 盲目退格反模式（为什么能防数据损坏？）</text>
+
+            <rect x="26" y="194" width="316" height="78" rx="7" fill="var(--card,#fff)" stroke="var(--success,#16a34a)"/>
+            <text x="38" y="212" font-size="8.9" font-weight="800" fill="var(--success,#15803d)">✓ 现役双路径：快照事务 + 后缀核验删除</text>
+            <text x="38" y="227" font-size="8" fill="var(--muted-foreground,#475569)">• 具备 hasSnapshotTraversalAuthority 的替换走快照事务</text>
+            <text x="38" y="241" font-size="8" fill="var(--muted-foreground,#475569)">• 普通插入先验光标前确为刚写入后缀再 deleteBackward(verify:true)</text>
+            <text x="38" y="255" font-size="8" fill="var(--muted-foreground,#475569)">• 正文漂移则安全拒删；通知 PairCapture 归因 Undo (#1112)</text>
+
+            <rect x="358" y="194" width="316" height="78" rx="7" fill="var(--card,#fff)" stroke="var(--destructive,#dc2626)"/>
+            <text x="370" y="212" font-size="9" font-weight="800" fill="var(--destructive,#dc2626)">✗ 反模式（已明令禁止）：盲目退格计数</text>
+            <text x="370" y="228" font-size="8.2" fill="var(--muted-foreground,#475569)">• 外部 App 自动补全空格/标点/Emoji 组合字符会改变字数</text>
+            <text x="370" y="242" font-size="8.2" fill="var(--muted-foreground,#475569)">• 盲按 N 次 deleteBackward 会吞掉用户原本写好的正文</text>
+            <text x="370" y="256" font-size="8.2" fill="var(--muted-foreground,#475569)">• 失败后无法安全 Redo 还原</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+<section class="deep-panel" id="d-p-insert">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">核心链路 3 · 上屏终态决策与写后多证据读回（2 张独立视角图）</h2>
+        <span class="card-sub">硬约束：有非空结果、尚未发写且准入通过才允许首写；一旦已发写，读回不确定就停止自动重写</span>
+      </div>
+
+      <div class="subbar no-print" id="sub-insert">
+        <span class="sub-label">切换视角：</span>
+        <button class="btn active" data-sv="i_tree" onclick="goDeepSub('insert','i_tree',this)">视角 A · 上屏终态决策树 (TerminalPolicy)</button>
+        <button class="btn" data-sv="i_funnel" onclick="goDeepSub('insert','i_funnel',this)">视角 B · 写后多证据证明 + 后缀 16 拒因诊断</button>
+      </div>
+
+      <!-- VIEW 3A: TERMINAL DELIVERY DECISION TREE -->
+      <div class="subview active" id="sv-i_tree">
+        <div class="svg-stage">
+          <svg viewBox="0 0 700 340" height="340">
+            <defs>
+              <marker id="it-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary,#2563eb)"/></marker>
+              <marker id="it-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success,#16a34a)"/></marker>
+              <marker id="it-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warning,#d97706)"/></marker>
+              <marker id="it-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--destructive,#dc2626)"/></marker>
+            </defs>
+
+            <text x="14" y="20" font-size="10" font-weight="800" fill="var(--primary,#2563eb)">KeyboardInsertDeliveryTerminalPolicy.dictationDecision() · 精确决策树（144 LOC 纯策略）</text>
+
+            <!-- Node 1: hasResultText -->
+            <rect x="14" y="42" width="136" height="54" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.5"/>
+            <text x="82" y="64" font-size="9.4" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">Q1: hasResultText?</text>
+            <text x="82" y="80" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#64748b)">是否有非空转写文本</text>
+
+            <!-- Node 2: preWriteFailed -->
+            <rect x="14" y="132" width="136" height="54" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.5"/>
+            <text x="82" y="154" font-size="9.4" font-weight="800" text-anchor="middle" fill="var(--foreground,#0f172a)">Q2: preWriteFailed?</text>
+            <text x="82" y="170" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#64748b)">写前准入/焦点是否失败</text>
+
+            <!-- Node 3: writeIssued -->
+            <rect x="14" y="222" width="136" height="54" rx="8" fill="var(--card,#fff)" stroke="var(--warning,#d97706)" stroke-width="1.6"/>
+            <text x="82" y="244" font-size="9.4" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">Q3: writeIssued?</text>
+            <text x="82" y="260" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#64748b)">insertText 是否已发出</text>
+
+            <!-- Node 4: readback -->
+            <rect x="210" y="222" width="154" height="54" rx="8" fill="var(--card,#fff)" stroke="var(--success,#16a34a)" stroke-width="1.6"/>
+            <text x="287" y="244" font-size="9.4" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">Q4: readback == .confirmed?</text>
+            <text x="287" y="260" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#64748b)">.confirmed vs .partial/.unverified/.notRead</text>
+
+            <!-- Terminal Outcomes Right Column -->
+            <rect x="430" y="34" width="256" height="54" rx="8" fill="var(--destructive-surface,rgba(220,38,38,0.09))" stroke="var(--destructive,#dc2626)" stroke-width="1.4"/>
+            <text x="558" y="53" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--destructive,#dc2626)">.visibleFailure (未上屏 · 可重投)</text>
+            <text x="558" y="68" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#475569)">有文本且 writeIssued==false 才允重投（策略不弹 Toast）</text>
+            <text x="558" y="81" font-size="7.9" font-weight="700" text-anchor="middle" fill="var(--destructive,#dc2626)">allowsAutomaticRewrite = true (仅此分支!)</text>
+
+            <rect x="430" y="106" width="256" height="54" rx="8" fill="var(--accent-surface,rgba(37,99,235,0.09))" stroke="var(--primary,#2563eb)" stroke-width="1.5"/>
+            <text x="558" y="125" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">.emitOnce (首次执行 proxy.insertText)</text>
+            <text x="558" y="140" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">readback 尚未发生前不阻塞首次写入</text>
+            <text x="558" y="153" font-size="8" font-weight="700" text-anchor="middle" fill="var(--primary,#2563eb)">写完后再进入 Q4 读回分类</text>
+
+            <rect x="430" y="178" width="256" height="58" rx="8" fill="rgba(22,163,74,0.11)" stroke="var(--success,#16a34a)" stroke-width="1.6"/>
+            <text x="558" y="198" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">.onScreenSuccess (权威确认上屏 ✓)</text>
+            <text x="558" y="213" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">countsAsAppliedSuccess = true · 计入上屏率</text>
+            <text x="558" y="227" font-size="8" text-anchor="middle" fill="var(--success,#15803d)">allowsAutomaticRewrite = false · 入 Undo 栈</text>
+
+            <rect x="430" y="254" width="256" height="66" rx="8" fill="var(--warning-surface,rgba(217,119,6,0.13))" stroke="var(--warning,#d97706)" stroke-width="1.6"/>
+            <text x="558" y="274" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">.silentRecoverable (.recoverableUnverified)</text>
+            <text x="558" y="290" font-size="8" text-anchor="middle" fill="var(--foreground,#0f172a)">退出 Processing · 留历史找回 · presentsUserNotice=false</text>
+            <text x="558" y="305" font-size="8" font-weight="800" text-anchor="middle" fill="var(--destructive,#dc2626)">allowsAutomaticRewrite = false（已发写即禁自动二写!）</text>
+
+            <!-- Clean Orthogonal Connectors -->
+            <g fill="none" stroke-width="1.6">
+              <!-- Q1 No -> visibleFailure -->
+              <line x1="150" y1="62" x2="430" y2="62" stroke="var(--destructive,#dc2626)" marker-end="url(#it-r)"/>
+              <text x="275" y="57" font-size="8.2" font-weight="700" fill="var(--destructive,#dc2626)">No (空结果)</text>
+              <!-- Q1 Yes -> Q2 -->
+              <line x1="82" y1="96" x2="82" y2="132" stroke="var(--primary,#2563eb)" marker-end="url(#it-b)"/>
+              <text x="96" y="118" font-size="8.2" font-weight="700" fill="var(--primary,#2563eb)">Yes</text>
+              <!-- Q2 Yes & !writeIssued -> visibleFailure -->
+              <path d="M 150 146 L 386 146 L 386 74 L 430 74" stroke="var(--destructive,#dc2626)" stroke-dasharray="4 3" marker-end="url(#it-r)"/>
+              <text x="268" y="141" font-size="7.9" font-weight="700" fill="var(--destructive,#dc2626)">Yes 且未发写 (writeIssued==false)</text>
+              <!-- Q2 Yes & writeIssued -> silentRecoverable (CRITICAL GUARD!) -->
+              <path d="M 150 166 L 376 166 L 376 298 L 430 298" stroke="var(--warning,#d97706)" stroke-dasharray="4 3" marker-end="url(#it-a)"/>
+              <text x="268" y="179" font-size="7.8" font-weight="700" fill="var(--warning,#b45309)">Yes 但已发写 (writeIssued==true) → 禁重投</text>
+              <!-- Q2 No -> Q3 -->
+              <line x1="82" y1="186" x2="82" y2="222" stroke="var(--primary,#2563eb)" marker-end="url(#it-b)"/>
+              <text x="96" y="208" font-size="8.2" font-weight="700" fill="var(--primary,#2563eb)">No</text>
+              <!-- Q3 No -> emitOnce -->
+              <path d="M 118 222 L 118 202 L 408 202 L 408 133 L 430 133" stroke="var(--primary,#2563eb)" marker-end="url(#it-b)"/>
+              <text x="255" y="197" font-size="8.1" font-weight="700" fill="var(--primary,#2563eb)">No (尚未发写)</text>
+              <!-- Q3 Yes -> Q4 -->
+              <line x1="150" y1="249" x2="210" y2="249" stroke="var(--warning,#d97706)" marker-end="url(#it-a)"/>
+              <text x="180" y="243" font-size="8.2" font-weight="700" text-anchor="middle" fill="var(--warning,#b45309)">Yes</text>
+              <!-- Q4 Yes -> onScreenSuccess -->
+              <path d="M 364 238 L 396 238 L 396 207 L 430 207" stroke="var(--success,#16a34a)" marker-end="url(#it-g)"/>
+              <text x="380" y="201" font-size="8" font-weight="700" fill="var(--success,#15803d)">Yes</text>
+              <!-- Q4 No -> silentRecoverable -->
+              <path d="M 364 260 L 396 260 L 396 278 L 430 278" stroke="var(--warning,#d97706)" marker-end="url(#it-a)"/>
+              <text x="380" y="274" font-size="8" font-weight="700" fill="var(--warning,#b45309)">No</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- VIEW 3B: READBACK CONFIRMATION MULTI-PROOF + SUFFIX DIAGNOSTICS -->
+      <div class="subview" id="sv-i_funnel">
+        <div class="svg-stage">
+          <svg viewBox="0 0 700 322" height="322">
+            <defs>
+              <marker id="if-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary,#2563eb)"/></marker>
+            </defs>
+
+            <text x="14" y="20" font-size="10" font-weight="800" fill="var(--primary,#2563eb)">TextInsertionConfirmationPolicy · 写后多证据依次尝试（任一成立即确认；16 拒因专诊截断后缀路径）</text>
+
+            <!-- Step 1: Direct / Exact Proofs -->
+            <rect x="14" y="34" width="444" height="62" rx="8" fill="rgba(22,163,74,0.06)" stroke="var(--success,#16a34a)" stroke-width="1.5"/>
+            <text x="26" y="52" font-size="9.4" font-weight="800" fill="var(--success,#15803d)">证据组 1 · 前置精确 / 快速证明通道（任一成立立即返回 .verified）</text>
+            <text x="26" y="68" font-size="8.2" fill="var(--muted-foreground,#475569)">依次尝试：空框 hasText 翻转 · 选区精确替换 · 右锚精确增量 · 精确/定长窗口增量</text>
+            <text x="26" y="83" font-size="7.9" fill="var(--muted-foreground,#64748b)">注：敏感字段 (isSensitiveField) 阻断空框/选区/右锚 3 条推测并剥离正文诊断；密码框通常无可读上下文</text>
+
+            <!-- Step 2: Truncated Window Suffix Proof + 16 Rejection Reasons -->
+            <rect x="14" y="108" width="444" height="104" rx="8" fill="var(--card,#fff)" stroke="var(--warning,#d97706)" stroke-width="1.5"/>
+            <text x="26" y="126" font-size="9.4" font-weight="800" fill="var(--warning,#b45309)">证据组 2 · 变长截断窗口后缀证明（#1111 · 含 16 个拒因 + 1 个 .none="matched"）</text>
+            <text x="26" y="143" font-size="8.1" fill="var(--muted-foreground,#475569)">• 前置非空/身份：sensitiveField · afterNil · afterEmpty · hasTextFalse · beforeNilUnanchored</text>
+            <text x="26" y="157" font-size="8.1" fill="var(--muted-foreground,#475569)">  documentIdentityMismatched · documentIdentityRequired · selectionNotCaptured · selectionNotCollapsed</text>
+            <text x="26" y="171" font-size="8.1" fill="var(--muted-foreground,#475569)">• 窗口滑动/重叠：rightAnchorShifted · afterEqualsBefore · windowShrinkOverlap · windowExpansionOverlap</text>
+            <text x="26" y="185" font-size="8.1" fill="var(--muted-foreground,#475569)">• 后缀判别：ambiguousPrefixSuffix · notASuffix · suffixTooShort（用于埋点 suffix_rejection_reason）</text>
+            <text x="26" y="201" font-size="7.8" font-weight="700" fill="var(--warning,#b45309)">Notes / Messages 等 TextKit 宿主滑动截断 before 窗口时，此路径负责识别合法重叠而非误判失败</text>
+
+            <!-- Step 3: Length Increase Fallback Proof -->
+            <rect x="14" y="224" width="444" height="58" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.4"/>
+            <text x="26" y="242" font-size="9.4" font-weight="800" fill="var(--primary,#2563eb)">证据组 3 · 可见长度增量兜底证明（后缀未匹配后仍可挽回）</text>
+            <text x="26" y="258" font-size="8.2" fill="var(--muted-foreground,#475569)">可见长度增量 ≥ 插入长度 → .verified(length_increase)；部分增量 → .partial(count, method)</text>
+            <text x="26" y="272" font-size="7.9" fill="var(--muted-foreground,#64748b)">全部证明路径均未成立时，最终返回 .unverified（由 TerminalPolicy 收口为 .recoverableUnverified）</text>
+
+            <!-- Output Cards Right -->
+            <rect x="486" y="38" width="200" height="72" rx="8" fill="rgba(22,163,74,0.1)" stroke="var(--success,#16a34a)" stroke-width="1.5"/>
+            <text x="586" y="59" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">.verified(method)</text>
+            <text x="586" y="76" font-size="8.2" text-anchor="middle" fill="var(--muted-foreground,#475569)">→ readback = .confirmed</text>
+            <text x="586" y="91" font-size="8" text-anchor="middle" fill="var(--success,#15803d)">计入已应用成功与上屏指标</text>
+
+            <rect x="486" y="126" width="200" height="72" rx="8" fill="var(--warning-surface,rgba(217,119,6,0.12))" stroke="var(--warning,#d97706)" stroke-width="1.5"/>
+            <text x="586" y="147" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">.partial / .unverified</text>
+            <text x="586" y="164" font-size="8.2" text-anchor="middle" fill="var(--muted-foreground,#475569)">→ .recoverableUnverified</text>
+            <text x="586" y="179" font-size="8" text-anchor="middle" fill="var(--warning,#b45309)">留历史可找回 · 停止自动二写</text>
+
+            <rect x="486" y="214" width="200" height="68" rx="8" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)" stroke-width="1.3"/>
+            <text x="586" y="234" font-size="9.2" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">下游共享观察挂点</text>
+            <text x="586" y="250" font-size="8.1" text-anchor="middle" fill="var(--muted-foreground,#475569)">textDidChange 复用单次 proxyContext</text>
+            <text x="586" y="264" font-size="8.1" text-anchor="middle" fill="var(--primary,#2563eb)">PairCapture v6 (并发8·#1176) &amp; ZeroEdit</text>
+
+            <g stroke="var(--primary,#2563eb)" stroke-width="1.5">
+              <line x1="236" y1="96" x2="236" y2="108" marker-end="url(#if-b)"/>
+              <line x1="236" y1="212" x2="236" y2="224" marker-end="url(#if-b)"/>
+              <line x1="458" y1="65" x2="486" y2="65" stroke="var(--success,#16a34a)" marker-end="url(#if-b)"/>
+              <line x1="458" y1="162" x2="486" y2="162" stroke="var(--warning,#d97706)" marker-end="url(#if-b)"/>
+              <line x1="458" y1="252" x2="486" y2="252" marker-end="url(#if-b)"/>
+            </g>
+
+            <text x="350" y="308" font-size="8.5" font-weight="600" text-anchor="middle" fill="var(--muted-foreground,#64748b)">设计哲学：writeIssued 与 readbackConfirmed 严格解耦——写后读回看不清受限于系统代理窗口，已发写后绝不自动重写</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+<section class="deep-panel" id="d-p-rt">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">多进程运行时拓扑与 IPC 通道总表</h2>
+        <span class="card-sub">点击节点查看精确职责边界 · 4 个产物 Target（704 Swift / 361.4K LOC，另含 3 个测试 Target）</span>
+      </div>
+      <div class="svg-stage">
+        <svg viewBox="0 0 700 320" height="320" id="svgRt">
+          <defs><marker id="r-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted-foreground,#64748b)"/></marker></defs>
+          <rect x="10" y="10" width="214" height="236" rx="10" fill="rgba(22,163,74,0.05)" stroke="var(--success,#16a34a)" stroke-width="1.5"/>
+          <text x="117" y="28" font-size="10.8" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">VoiceCursorKeyboard (.appex)</text>
+          <g class="hit selected" data-r="kb_ui" onclick="showRt('kb_ui')"><rect class="box" x="20" y="38" width="194" height="44" rx="7" fill="var(--card,#fff)" stroke="var(--success,#16a34a)"/><text x="117" y="56" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Keyboard Views · Waveform</text><text x="117" y="71" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">Views 17.2K LOC · #1124 抗停帧</text></g>
+          <g class="hit" data-r="kb_ctrl" onclick="showRt('kb_ctrl')"><rect class="box" x="20" y="90" width="194" height="44" rx="7" fill="var(--card,#fff)" stroke="var(--warning,#d97706)"/><text x="117" y="108" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">KVC (1主+28扩展 · 42.8K)</text><text x="117" y="123" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">读身份走 DocumentProxyProvider</text></g>
+          <g class="hit" data-r="kb_cap" onclick="showRt('kb_cap')"><rect class="box" x="20" y="142" width="194" height="44" rx="7" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)"/><text x="117" y="160" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">WebAudio · SessionPool</text><text x="117" y="175" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">#1175 默认 · #1159 池化 · 续签</text></g>
+          <g class="hit" data-r="kb_loc" onclick="showRt('kb_loc')"><rect class="box" x="20" y="194" width="194" height="42" rx="7" fill="var(--card,#fff)" stroke="var(--border,#94a3b8)"/><text x="117" y="212" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">LatinIME C++ · Sentry ObjC</text><text x="117" y="226" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">本地英文纠错 · ObjC 适配层</text></g>
+
+          <rect x="246" y="10" width="208" height="236" rx="10" fill="var(--warning-surface,rgba(217,119,6,0.06))" stroke="var(--warning,#d97706)" stroke-width="1.5"/>
+          <text x="350" y="28" font-size="10.4" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">Shared IPC &amp; Policy (183 共编项)</text>
+          <g class="hit" data-r="ipc_msg" onclick="showRt('ipc_msg')"><rect class="box" x="256" y="38" width="188" height="44" rx="7" fill="var(--card,#fff)" stroke="var(--warning,#d97706)"/><text x="350" y="56" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Wormhole V2 · Darwin · URL</text><text x="350" y="71" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">5s时效命令 · 敲门铃 · setup</text></g>
+          <g class="hit" data-r="ipc_state" onclick="showRt('ipc_state')"><rect class="box" x="256" y="90" width="188" height="44" rx="7" fill="var(--card,#fff)" stroke="var(--warning,#d97706)"/><text x="350" y="108" font-size="9.8" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">AppGroupManager (9.4K) · Keychain</text><text x="350" y="123" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">120+ Keys · 语言SSOT · 租约</text></g>
+          <g class="hit" data-r="ipc_policy" onclick="showRt('ipc_policy')"><rect class="box" x="256" y="142" width="188" height="44" rx="7" fill="var(--card,#fff)" stroke="var(--success,#16a34a)"/><text x="350" y="160" font-size="10" font-weight="700" text-anchor="middle" fill="var(--success,#15803d)">Pure Policy / Reducer 层</text><text x="350" y="175" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">无副作用策略 · 确定性单测资产</text></g>
+          <g class="hit" data-r="ipc_db" onclick="showRt('ipc_db')"><rect class="box" x="256" y="194" width="188" height="42" rx="7" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)"/><text x="350" y="212" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">SQLite · Clipboard · EventQ</text><text x="350" y="226" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">#1113 · 50ms 锁预算 · 单次消费</text></g>
+
+          <rect x="476" y="10" width="214" height="236" rx="10" fill="var(--accent-surface,rgba(37,99,235,0.05))" stroke="var(--primary,#2563eb)" stroke-width="1.5"/>
+          <text x="583" y="28" font-size="10.8" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">VoiceCursor Host (.app)</text>
+          <g class="hit" data-r="host_ui" onclick="showRt('host_ui')"><rect class="box" x="486" y="38" width="194" height="44" rx="7" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)"/><text x="583" y="56" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Views &amp; Features (81K)</text><text x="583" y="71" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">Home · Onboard · Notes · Meet</text></g>
+          <g class="hit" data-r="host_rec" onclick="showRt('host_rec')"><rect class="box" x="486" y="90" width="194" height="44" rx="7" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)"/><text x="583" y="108" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">BRS · PiP · SessionCoord</text><text x="583" y="123" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">后台保活 · #1141 前台淘汰</text></g>
+          <g class="hit" data-r="host_dsp" onclick="showRt('host_dsp')"><rect class="box" x="486" y="142" width="194" height="44" rx="7" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)"/><text x="583" y="160" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">AVAudio · ONNX · Opus · WS</text><text x="583" y="175" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">#1140 HTTP/2 复用 · Outbox</text></g>
+          <g class="hit" data-r="host_srv" onclick="showRt('host_srv')"><rect class="box" x="486" y="194" width="194" height="42" rx="7" fill="var(--card,#fff)" stroke="var(--border,#94a3b8)"/><text x="583" y="212" font-size="10" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Clerk · IAP · RemoteWS</text><text x="583" y="226" font-size="8.5" text-anchor="middle" fill="var(--muted-foreground,#64748b)">认证主态 · 账单 SSOT · 远控</text></g>
+
+          <!-- Companion row -->
+          <rect x="10" y="264" width="214" height="44" rx="8" fill="var(--card,#fff)" stroke="var(--border,#94a3b8)"/><text x="117" y="282" font-size="9.8" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">dynamicisland (731 LOC)</text><text x="117" y="297" font-size="8.3" text-anchor="middle" fill="var(--muted-foreground,#64748b)">录音/会议灵动岛 · QuickNote</text>
+          <rect x="246" y="264" width="208" height="44" rx="8" fill="var(--card,#fff)" stroke="var(--border,#94a3b8)"/><text x="350" y="282" font-size="9.8" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">VoiceCursorWatch (1,447)</text><text x="350" y="297" font-size="8.3" text-anchor="middle" fill="var(--muted-foreground,#64748b)">WCSession → WatchCaptureRelay</text>
+          <rect x="476" y="264" width="214" height="44" rx="8" fill="var(--card,#fff)" stroke="var(--border,#94a3b8)"/><text x="583" y="282" font-size="9.8" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Local &amp; Remote SPM</text><text x="583" y="297" font-size="8.3" text-anchor="middle" fill="var(--muted-foreground,#64748b)">ONNX · Opus · Protobuf · LatinIME</text>
+
+          <g stroke="var(--muted-foreground,#64748b)" stroke-width="1.5">
+            <line x1="224" y1="60" x2="246" y2="60" marker-start="url(#r-a)" marker-end="url(#r-a)"/>
+            <line x1="454" y1="60" x2="476" y2="60" marker-start="url(#r-a)" marker-end="url(#r-a)"/>
+            <line x1="224" y1="164" x2="246" y2="164" marker-start="url(#r-a)" marker-end="url(#r-a)"/>
+            <line x1="454" y1="164" x2="476" y2="164" marker-start="url(#r-a)" marker-end="url(#r-a)"/>
+          </g>
+        </svg>
+      </div>
+      <div class="inspect"><div class="inspect-h"><span id="rtTitle"></span><span class="pill blue" id="rtTag"></span></div><div id="rtDesc"></div></div>
+    </div>
+  </section>
+
+<section class="deep-panel" id="d-p-auth">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">基础支撑链路：鉴权 · 付费权益 SSOT · 新手引导隔离 · Jumpback 保活</h2>
+        <span class="card-sub">每条链路的单向真相源与防退化契约</span>
+      </div>
+      <div class="g2">
+        <div class="spec blue">
+          <div class="spec-t"><span>1. Auth &amp; Keyboard 续签</span><span class="pill blue">Shared Keychain</span></div>
+          <div class="spec-b">Host <span class="code">ClerkAuthService</span> 持有主会话并按 <span class="code">BusinessJWTPolicy</span> 写共享 Keychain/AppGroup；键盘 <span class="code">KeyboardClerkRenewal.swift</span> 优先命中缓存并支持到期前主动预热（<span class="code">L52-118</span>），仅按需执行 <span class="code">Clerk.configure(disableSessionPolling: true)</span>（<span class="code">L188-192</span>）；业务 JWT 被拒后等待独立发布的新凭证。</div>
+        </div>
+        <div class="spec green">
+          <div class="spec-t"><span>2. Billing Entitlement SSOT</span><span class="pill green">Fail-Closed</span></div>
+          <div class="spec-b">后端为唯一权威；Host <span class="code">SubscriptionUsageStore</span> 发布快照并经 <span class="code">AppGroupManager</span> 持久化与 Darwin 同步周限额变更（<span class="code">#1135</span>）。跨账号或环境错配返回 <span class="code">unknown</span>；同账号刷新不完整时可暂时保留上次服务端确认的展示态并清除 quota，严禁把 Pro 误判成 Basic。</div>
+        </div>
+        <div class="spec amber">
+          <div class="spec-t"><span>3. Onboarding 8 步引导与隔离</span><span class="pill amber">#1141 / #1142</span></div>
+          <div class="spec-b">完整 8 步含切键盘与对照组 Edit 练习；<span class="code">OnboardingV2PracticeView.swift</span>（<span class="code">OnboardingV2PracticeStep</span>）使用内置练习文档隔离于外部 WebKit 准入。<span class="code">#1141</span> 在 Host 层允许前台短点非 Edit 听写淘汰已离场旧代，键盘原地替换卡死 processing 仅限已隔离后的 Onboarding 练习短点；<span class="code">#1142</span> 建独立 E2E 门禁。</div>
+        </div>
+        <div class="spec blue">
+          <div class="spec-t"><span>4. Jumpback &amp; 后台保活边界</span><span class="pill blue">Single Reducer</span></div>
+          <div class="spec-b"><span class="code">JumpbackResolutionReducer</span> 识别来源并按可用路由跳回，路由歧义时退回手动指引；<span class="code">voicecursor://setup</span> 仅用于激活。外部录音保活靠 <span class="code">BackgroundKeepAlivePiPController</span> + 后台音频模式（<span class="code">UIBackgroundModes: audio</span>），灵动岛仅作展示不负责保活；Meetings 直接走后台音频模式，不依赖 PiP。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+<section class="deep-panel" id="d-p-biz">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">全业务域逻辑拆解（7 大垂直业务线）</h2>
+        <span class="card-sub">点击标签查看精确数据流、跨进程约束与核心类（质量门禁与排障 SOP 已独立收口至「6. 质量把控与排障 SOP」）</span>
+      </div>
+      <div class="dom-chips" id="domChips">
+        <button class="dchip active" data-d="notes" onclick="showDom('notes')">Notes &amp; Watch</button>
+        <button class="dchip" data-d="meetings" onclick="showDom('meetings')">Meetings 会议</button>
+        <button class="dchip" data-d="tone" onclick="showDom('tone')">Tone &amp; SelfLearning</button>
+        <button class="dchip" data-d="clip" onclick="showDom('clip')">Clipboard 剪贴板</button>
+        <button class="dchip" data-d="history" onclick="showDom('history')">History &amp; Outbox</button>
+        <button class="dchip" data-d="remote" onclick="showDom('remote')">Remote Control</button>
+        <button class="dchip" data-d="kbui" onclick="showDom('kbui')">Keyboard UI &amp; 纠错</button>
+      </div>
+      <div class="dom-detail" id="domDetail"></div>
+    </div>
+  </section>
+
+<section class="deep-panel" id="d-p-fmap">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">VoiceCursor iOS 产品 Feature Map（4 大支柱 × 11 个核心功能与预期表现）</h2>
+          <div class="card-sub">先看全景定位，再看每个 Feature「一句话干啥的」+「用户预期表现与核心边界」· 点击下方分类或图内支柱快速筛选</div>
+        </div>
+        <span class="pill blue" id="fmCount">全部 11 个 Feature</span>
+      </div>
+
+      <div class="note-bar"><strong>口径说明：</strong>本页描述基于 <span class="code">origin/main @ 26f8fe2e7 (#1176)</span> 已实现的产品能力与代码边界；<span class="code">#1175</span> 已正式退役 <span class="code">ios-keyboard-web-audio</span> 灰度开关（键盘 WebAudio 直录现为外部默认路径），流式预览 <span class="code">realtime_v1</span>、Tone 学习 <span class="code">ios-self-learning-tone</span> 等仍受 PostHog 灰度控制。</div>
+
+      <!-- Clean 4-Pillar Product Map SVG -->
+      <div class="svg-stage" style="margin-bottom:11px;">
+        <svg viewBox="0 0 700 184" height="184">
+          <!-- Pillar 1: Core Input -->
+          <g class="hit" onclick="filterFM('core')">
+            <rect class="box" x="8" y="8" width="162" height="168" rx="10" fill="rgba(22,163,74,0.06)" stroke="var(--success,#16a34a)" stroke-width="1.5"/>
+            <text x="89" y="28" font-size="10.8" font-weight="800" text-anchor="middle" fill="var(--success,#15803d)">① 核心语音输入</text>
+            <text x="89" y="42" font-size="8.4" text-anchor="middle" fill="var(--muted-foreground,#64748b)">高频刚需 · 外部 App 直达</text>
+            <rect x="18" y="52" width="142" height="40" rx="7" fill="var(--card,#fff)" stroke="var(--success,#16a34a)"/><text x="89" y="69" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">外部听写 Dictation</text><text x="89" y="84" font-size="7.9" text-anchor="middle" fill="var(--muted-foreground,#64748b)">双轨录音 + 竞速容灾上屏</text>
+            <rect x="18" y="100" width="142" height="40" rx="7" fill="var(--card,#fff)" stroke="var(--success,#16a34a)"/><text x="89" y="117" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">语音改写 Voice Edit</text><text x="89" y="132" font-size="7.9" text-anchor="middle" fill="var(--muted-foreground,#64748b)">口述改字 + 非盲删 Undo</text>
+            <text x="89" y="160" font-size="8" font-weight="700" text-anchor="middle" fill="var(--success,#15803d)">内置：C++ 英文纠错 &amp; 统一键盘</text>
+          </g>
+
+          <!-- Pillar 2: Activation & Growth -->
+          <g class="hit" onclick="filterFM('growth')">
+            <rect class="box" x="182" y="8" width="162" height="168" rx="10" fill="var(--accent-surface,rgba(37,99,235,0.06))" stroke="var(--primary,#2563eb)" stroke-width="1.5"/>
+            <text x="263" y="28" font-size="10.8" font-weight="800" text-anchor="middle" fill="var(--primary,#2563eb)">② 激活与教学成长</text>
+            <text x="263" y="42" font-size="8.4" text-anchor="middle" fill="var(--muted-foreground,#64748b)">冷启动激活与商业化闭环</text>
+            <rect x="192" y="52" width="142" height="34" rx="7" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)"/><text x="263" y="67" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Onboarding 新手引导</text><text x="263" y="80" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#64748b)">8步引导 · 装切键盘 · 试录</text>
+            <rect x="192" y="94" width="142" height="34" rx="7" fill="var(--card,#fff)" stroke="var(--primary,#2563eb)"/><text x="263" y="109" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Edit Lessons 4 节实战</text><text x="263" y="122" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#64748b)">主页改写教学 + 任务领奖</text>
+            <rect x="192" y="136" width="142" height="30" rx="7" fill="var(--card,#fff)" stroke="var(--border,#cbd5e1)"/><text x="263" y="155" font-size="9" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">订阅 Paywall &amp; 裂变邀请</text>
+          </g>
+
+          <!-- Pillar 3: Personalization & Self-Learning -->
+          <g class="hit" onclick="filterFM('learn')">
+            <rect class="box" x="356" y="8" width="162" height="168" rx="10" fill="var(--warning-surface,rgba(217,119,6,0.07))" stroke="var(--warning,#d97706)" stroke-width="1.5"/>
+            <text x="437" y="28" font-size="10.8" font-weight="800" text-anchor="middle" fill="var(--warning,#b45309)">③ 越用越准（自学习）</text>
+            <text x="437" y="42" font-size="8.4" text-anchor="middle" fill="var(--muted-foreground,#64748b)">留存护城河 · 个性化沉淀</text>
+            <rect x="366" y="52" width="142" height="34" rx="7" fill="var(--card,#fff)" stroke="var(--warning,#d97706)"/><text x="437" y="67" font-size="9.3" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Self-Learned Dictionary</text><text x="437" y="80" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#64748b)">展示新词提示 + 一键撤销</text>
+            <rect x="366" y="94" width="142" height="34" rx="7" fill="var(--card,#fff)" stroke="var(--warning,#d97706)"/><text x="437" y="109" font-size="9.3" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Self-Learning Tone/语种</text><text x="437" y="122" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#64748b)">全局开关 · 看证据 · 键盘语种卡</text>
+            <rect x="366" y="136" width="142" height="30" rx="7" fill="var(--card,#fff)" stroke="var(--border,#cbd5e1)"/><text x="437" y="155" font-size="9" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Tone 风格配置 &amp; 分享导入</text>
+          </g>
+
+          <!-- Pillar 4: Extended Workflows -->
+          <g class="hit" onclick="filterFM('ext')">
+            <rect class="box" x="530" y="8" width="162" height="168" rx="10" fill="rgba(139,92,246,0.06)" stroke="var(--chart-4,#8b5cf6)" stroke-width="1.5"/>
+            <text x="611" y="28" font-size="10.8" font-weight="800" text-anchor="middle" fill="var(--chart-4,#7c3aed)">④ 场景延伸与沉淀</text>
+            <text x="611" y="42" font-size="8.4" text-anchor="middle" fill="var(--muted-foreground,#64748b)">扩充使用时长与跨端协同</text>
+            <rect x="540" y="52" width="142" height="34" rx="7" fill="var(--card,#fff)" stroke="var(--chart-4,#8b5cf6)"/><text x="611" y="67" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Meetings 会议长录音</text><text x="611" y="80" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#64748b)">后台音频 · WAV 归档 · 摘要</text>
+            <rect x="540" y="94" width="142" height="34" rx="7" fill="var(--card,#fff)" stroke="var(--chart-4,#8b5cf6)"/><text x="611" y="109" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Notes &amp; Watch 笔记</text><text x="611" y="122" font-size="8" text-anchor="middle" fill="var(--muted-foreground,#64748b)">随手记事 + 手表 AAC 接力</text>
+            <rect x="540" y="136" width="142" height="30" rx="7" fill="var(--card,#fff)" stroke="var(--border,#cbd5e1)"/><text x="611" y="155" font-size="8.8" font-weight="700" text-anchor="middle" fill="var(--foreground,#0f172a)">Clipboard · History · Remote</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Filter Chips -->
+      <div class="dom-chips no-print" id="fmChips">
+        <button class="dchip active" data-fm="ALL" onclick="filterFM('ALL')">全部 (11)</button>
+        <button class="dchip" data-fm="core" onclick="filterFM('core')">① 核心输入 (2)</button>
+        <button class="dchip" data-fm="growth" onclick="filterFM('growth')">② 激活与教学 (3)</button>
+        <button class="dchip" data-fm="learn" onclick="filterFM('learn')">③ 自学习个性化 (3)</button>
+        <button class="dchip" data-fm="ext" onclick="filterFM('ext')">④ 场景延伸 (3)</button>
+      </div>
+
+      <!-- Feature Cards -->
+      <div class="fm-grid" id="fmGrid"></div>
+    </div>
+  </section>
+  </div><!-- /mode-deep -->
+
+</div>
+<script>
+const GLOSSARY = [
+  // 1. 声音与录音 (6)
+  { cat: 'audio', catName: '声音与录音', term: '音频 DSP',
+    desc: '<strong>数字信号处理</strong>的缩写。不用想复杂，在咱们项目里就是<strong>“把麦克风录到的原始声音做压缩、检测有没有人声、再发给云端”</strong>这一整套声音加工步骤。' },
+  { cat: 'audio', catName: '声音与录音', term: 'PCM / WAV',
+    desc: '麦克风录出来的<strong>原生态未压缩声音</strong>（WAV 就是给 PCM 套个文件头壳子）。音质最好但体积很大，目前键盘直录就是按小段传 PCM 或打包 WAV，弱网下会偏慢。' },
+  { cat: 'audio', catName: '声音与录音', term: 'Opus / Ogg Opus',
+    desc: '专门给语音设计的<strong>高压缩格式</strong>（Ogg 是装声音块的标准盒子）。体积比原声小约 <strong>10 倍</strong>且几乎不降清晰度，主 App 默认用它，接下来也要推到键盘直录上。' },
+  { cat: 'audio', catName: '声音与录音', term: 'VAD（SileroVAD / ONNX）',
+    desc: '手机本地跑的一个小 AI，专门判断“这一秒有没有人在说话”。现在<strong>不拿它拦截上传</strong>（怕误杀轻声），而是当“证人”，帮我们拦截“明明说了话云端却回空字”的假空结果。' },
+  { cat: 'audio', catName: '声音与录音', term: 'RingBuffer（环形缓冲）',
+    desc: '录音和上传之间的<strong>“临时蓄水池”</strong>，固定大小循环复用，用来吸收编码或网络瞬间卡顿；满了会丢掉放不下的样本，防止把手机内存撑爆。' },
+  { cat: 'audio', catName: '声音与录音', term: 'WebAudio（WKWebView 录音）',
+    desc: '苹果允许键盘里嵌一个极简网页来直接调用麦克风的能力——这就是我们<strong>不用跳回主 App 就能在微信里直接录音</strong>的秘密武器（已承载 97.5%+ 外部录音）。' },
+
+  // 2. 网络与容灾 (6)
+  { cat: 'net', catName: '网络与容灾', term: 'WebSocket vs HTTP',
+    desc: '<strong>WebSocket（WS）</strong>像一直通着的电话（边说边传、还能出实时字幕）；<strong>HTTP</strong> 像发一条短信（说完打包一次发过去）。说完后我们让两者并行抢答，兼顾速度和稳妥。' },
+  { cat: 'net', catName: '网络与容灾', term: 'realtime_v1 vs stt_v2',
+    desc: '云端语音识别的两条通道：<strong>realtime_v1</strong> 支持边说边出预览字幕（灰度听写用）；<strong>stt_v2</strong> 等说完一次性返回最终文字（语音改写和非实时听写用）。' },
+  { cat: 'net', catName: '网络与容灾', term: 'Protobuf vs JSON',
+    desc: '两种打包数据的格式：<strong>JSON</strong> 是人能直接看懂的文本（stt_v2 用）；<strong>Protobuf</strong> 是压缩成二进制的紧凑格式（realtime_v1 用），体积更小、传输和解析更快。' },
+  { cat: 'net', catName: '网络与容灾', term: 'HTTP Rescue（竞速补救）',
+    desc: '说完话后如果长连接（WS）迟迟不回或断了，客户端自动补发一条普通 HTTP 请求一起抢答，谁先拿到文字就用谁，避免用户傻等。' },
+  { cat: 'net', catName: '网络与容灾', term: 'Outbox（离线补传箱）',
+    desc: '主 App 听写发请求前先把音频存进“待发箱”。如果当下彻底断网失败，等下次恢复网络或打开 App 时自动补转写进历史记录（语音改写不进这里，怕过时改错文）。' },
+  { cat: 'net', catName: '网络与容灾', term: 'SessionPool / Prewarm',
+    desc: '<strong>连接池与预热</strong>：提前把网络通道建好养着复用，省掉每次点麦克风重新“拨号握手”的那几百毫秒，出字明显更快。' },
+
+  // 3. 苹果双进程 (6)
+  { cat: 'ios', catName: '苹果双进程', term: 'Extension vs Host',
+    desc: '苹果硬切成的两个独立进程：<strong>前店（Keyboard Extension）</strong>长在微信里但内存极小；<strong>后厨（Host 主 App）</strong>能力全但平时睡在后台。' },
+  { cat: 'ios', catName: '苹果双进程', term: 'App Group / IPC',
+    desc: '两个进程之间的<strong>共享文件容器</strong>与<strong>跨进程通信（IPC）</strong>。因为 iOS 不允许键盘与主 App 共享内存，登录票据、会员状态、历史库和录音结果都靠这里交接。' },
+  { cat: 'ios', catName: '苹果双进程', term: 'Wormhole & Darwin 通知',
+    desc: '老链路跨进程通信组合：<strong>Wormhole</strong> 把指令写成带 5 秒有效期的共享文件；<strong>Darwin</strong> 是系统内核通知，用来提醒对端去读文件（本身不能携带数据，也不保证必达）。' },
+  { cat: 'ios', catName: '苹果双进程', term: 'Hidden PiP & Jumpback',
+    desc: '老链路的保活方案：切回主 App 开一个肉眼看不见的<strong>隐藏画中画（PiP）</strong>防后台挂起，再自动跳回来源 App（<strong>Jumpback</strong>）。现在键盘直录已转正，这套只做极少数兜底。' },
+  { cat: 'ios', catName: '苹果双进程', term: 'Jetsam（系统内存强杀机制）',
+    desc: 'iOS 系统的内存管理守护进程。键盘扩展内存一旦超过系统红线，不会弹出崩溃提示，而是由系统直接静默终止并重启键盘。' },
+  { cat: 'ios', catName: '苹果双进程', term: 'Keychain / SSOT / Fail-Closed',
+    desc: '<strong>Keychain</strong> 是系统加密保险箱（存登录票）；<strong>SSOT</strong> 指一件事只认唯一权威（如会员以服务端为准）；<strong>Fail-Closed</strong> 指信息不全时保守收口提示，不盲目降级猜错。' },
+
+  // 4. 上屏与质量 (6)
+  { cat: 'kb', catName: '上屏与质量', term: 'UITextDocumentProxy',
+    desc: '苹果给键盘读写微信/短信输入框的唯一接口。最大痛点是<strong>看不到全文</strong>，只暴露光标附近一小段，而且长文经常被系统滑动截断。' },
+  { cat: 'kb', catName: '上屏与质量', term: 'Readback & recoverableUnverified',
+    desc: '字写进输入框后再<strong>回头看一眼（读回确认）</strong>。若因输入框截断看不清，就落为 <strong>recoverableUnverified</strong>（退转圈、留历史可找回，不自动重复写第二遍）。' },
+  { cat: 'kb', catName: '上屏与质量', term: 'Generation & Superseded',
+    desc: '每次点录音递增的<strong>独立编号（Generation）</strong>，防连说两次时旧结果串到新录音；<strong>Superseded</strong> 表示“上一轮已被新一轮替代作废”。' },
+  { cat: 'kb', catName: '上屏与质量', term: 'Pair Capture & ZeroEdit',
+    desc: '<strong>Pair Capture</strong> 跟踪“写进去的字 → 用户后来怎么改”；<strong>ZeroEdit（零修改率）</strong>统计上屏后用户一字不改直接接受的比例，衡量 AI 准不准。' },
+  { cat: 'kb', catName: '上屏与质量', term: 'SQLite / WAL',
+    desc: '手机本地存历史记录的轻量数据库。<strong>WAL</strong> 是“读写不互相挡路”的并发模式，能大幅减少键盘和主 App 同时写历史库时的撞锁报错。' },
+  { cat: 'kb', catName: '上屏与质量', term: 'Feature Flag & 真机 E2E 门禁',
+    desc: '<strong>Feature Flag</strong> 是远程灰度开关（全量稳跑约 2 周后及时清理）；<strong>真机 E2E 门禁</strong>是发版前的真机端到端自动化验收，在真实微信/短信里连测速度与稳定性。' }
+];
+
+let gCat = 'ALL';
+function setGCat(cat, btn) {
+  gCat = cat;
+  document.querySelectorAll('#gChips .chip').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderGlossary();
+}
+function renderGlossary() {
+  const q = (document.getElementById('gSearch').value || '').trim().toLowerCase();
+  const list = GLOSSARY.filter(item => {
+    if (gCat !== 'ALL' && item.cat !== gCat) return false;
+    if (!q) return true;
+    return (item.term + ' ' + item.catName + ' ' + item.desc).toLowerCase().includes(q);
+  });
+  document.getElementById('gCount').textContent = `显示 ${list.length} / ${GLOSSARY.length} 项`;
+  const tbody = document.getElementById('gBody');
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="2" style="text-align:center;padding:16px">未找到匹配的术语</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(g => `<tr><td><strong>${g.term}</strong><br><span class="cat-tag">${g.catName}</span></td><td>${g.desc}</td></tr>`).join('');
+}
+renderGlossary();
+
+function goTab(id) {
+  const w = document.getElementById('rootW');
+  if (w.classList.contains('show-all')) toggleAll();
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.t === id));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'p-' + id));
+}
+function goSub(group, svId, btn) {
+  const bar = document.getElementById('sub-' + group);
+  bar.querySelectorAll('.subbtn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const panel = document.getElementById('p-' + group);
+  panel.querySelectorAll('.subview').forEach(sv => sv.classList.toggle('active', sv.id === 'sv-' + svId));
+}
+function toggleAll() {
+  const w = document.getElementById('rootW');
+  const b = document.getElementById('btnAll');
+  const on = w.classList.toggle('show-all');
+  b.classList.toggle('active', on);
+  b.textContent = on ? '返回分页视图' : '展开全部 / 打印';
+}
+const RT = {
+  kb_ui: { tag: 'VoiceCursorKeyboard/Views', title: 'Keyboard Views & WaveformView (17.2K LOC)', desc: '全环境统一 VC_MAIN_KK_RENDERER 渲染器；KeyboardUnifiedInputView 承接打字/语音/剪贴板/Flow 切换；WaveformView (#1124) 内置 CADisplayLink 停帧探测与备用 Timer；同时挂载键盘内自学习语种确认卡 (LearnedLanguagePromptView)。' },
+  kb_ctrl: { tag: 'VoiceCursorKeyboard/Controller', title: 'KVC (1 主类 + 28 扩展 · 42.8K LOC)', desc: 'KeyboardViewController 主类加 28 个扩展文件共享控制器状态；文档身份与受控快照读取收口于 DocumentProxyProvider (330 LOC)，获准的 Voice Edit 写入路径可直接调用 textDocumentProxy。' },
+  kb_cap: { tag: 'Extension In-Process', title: 'WebAudio 双传输、SessionPool (#1159) & ClerkRenewal', desc: '#1175 已退役灰度，WebAudio 成为外部默认路径（97.5%+ 流量）；WebKit 约 80ms 批传 PCM (#1137)；双传输均走独立 KeyboardWebAudioSessionPool (#1159)：KeyboardWebAudioRealtimeTransport (realtime_v1 Protobuf 灰度听写) 与 KeyboardDebugTranscriptionTransport (stt_v2 JSON+二进制，承接 Edit 含 #1160 6s+1x HTTP 救援与非 realtime 听写)；ClerkRenewal 支持缓存优先与提前刷新。' },
+  kb_loc: { tag: 'ThirdParty & ObjC', title: 'LatinIME C++ 纠错 & Sentry ObjC 隔离', desc: 'HeliBoardCorrectionEngine 调 C++ 引擎执行本地英文候选查询与排序；键盘 Swift 禁直引 Sentry，经 VoiceCursorSentryKeyboardAdapter 接入。' },
+  ipc_msg: { tag: 'Signaling IPC', title: 'Wormhole V2 · Darwin · URL Scheme', desc: '控制命令走版本化 Wormhole 信封（默认 5s 有效期防过期误触发）；Darwin 仅作无载荷敲门铃，不等于投递确认（队列带生命周期补排空）；voicecursor://setup 仅用于激活。' },
+  ipc_state: { tag: 'AppGroupManager (9.4K LOC)', title: 'App Group 共享容器与 Keychain 凭据', desc: 'AppGroupManager (9,371 LOC, 120+ Keys) 管理共享 defaults、认证/账单呈现快照、识别语言 SSOT 与 Meetings 跨进程麦克风心跳租约；短时认证凭证经 Shared Keychain 共享。' },
+  ipc_policy: { tag: 'Shared Pure Policies', title: '无副作用纯函数 Policy / Reducer 资产', desc: 'JumpbackResolutionReducer、KeyboardInsertDeliveryTerminalPolicy、VoiceEditPolicies、VoiceEditTransportPolicy 等纯逻辑层，支持跨进程共享与确定性单测。' },
+  ipc_db: { tag: 'Bounded Storage', title: 'SQLiteHistoryStore · ClipboardStore · EventQueue', desc: '#1113 SQLite 争用恢复；Clipboard 正常读零写盘（遇过期项释放共享锁后做 0ms 非阻塞清理），键盘远端同步/置顶仍会写盘，全键盘锁等待上限 50ms (#1126/#1132)；埋点队列单次消费排空 (#1127)。' },
+  host_ui: { tag: 'Views & Features', title: 'Host SwiftUI 界面与业务模块', desc: 'Home / Onboarding / Tone / RemoteControl + Features/Notes & Features/Meetings。' },
+  host_rec: { tag: 'BackgroundRecording', title: 'BRS · Hidden PiP · SessionCoordinator', desc: 'RecordingCommandCoordinator + SessionCoordinator (8 态 FSM) + KeepAlivePiP + ResultDispatcher；#1141 支持 App 内前台非 Edit 听写淘汰已离场旧代。' },
+  host_dsp: { tag: 'Audio / VAD / STT', title: 'AVAudio · RingBuf · VAD(观测) · Opus/PCM · WS/HTTP', desc: 'StreamingAudioPipeline 默认 .recallOptimized 全帧编码（支持 OpusV2/Ogg 与 PCM 直通）；StreamingWebSocketSTTManager 支持 realtime_v1/stt_v2 双协议 + HTTP 竞速 (#1140) + 发前预落盘 Outbox。' },
+  host_srv: { tag: 'Services & Remote', title: 'ClerkAuth · IAP · RemoteWebSocket', desc: '认证主会话、后端账单 SSOT 拉取与桌面远控服务 (/stt-remote-mobile)。' }
+};
+function showRt(k) {
+  document.querySelectorAll('#svgRt .hit').forEach(e => e.classList.toggle('selected', e.dataset.r === k));
+  const d = RT[k]; if (!d) return;
+  document.getElementById('rtTitle').textContent = d.title;
+  document.getElementById('rtTag').textContent = d.tag;
+  document.getElementById('rtDesc').textContent = d.desc;
+}
+
+const DOMS = {
+  notes: { title: 'Notes 语音笔记 & Apple Watch 接力', badge: 'Features/Notes + VoiceCursorWatch', flow: '新建撰写框 (.composing UUID) → 点麦写 3s 短时请求 → Host 前台采集 | 已保存编辑框 (.editing) → webAudioEditor==.selfHost → Host Track B | Watch AudioRecorder (.m4a AAC) → WCSession → WatchCaptureRelay (转 WAV) → Upload → IOSNotesStore', pts: ['仅新建撰写框 (.composing) 带新鲜 UUID 触发 Host 前台采集；已保存笔记 (.editing，无 UUID) 点麦或长按空格因属自宿主禁用 WebAudio，实走 Host Track B 而非扩展内录。', 'Apple Watch 离线录 16kHz 单声道 AAC (.m4a)，经 WCSession 传给 iPhone 后由 WatchCaptureRelay 转成 WAV 上传转写并入 Notes，区分待同步/转写失败/存笔记失败状态。'] },
+  meetings: { title: 'Meetings 会议长录音', badge: 'Features/Meetings + dynamicisland', flow: 'MeetingRuntime → AppGroup Mic Lease (心跳互斥) → MeetingAudioRecorder (UIBackgroundModes: audio + MeetingWavArchive) → MeetingLiveActivityManager (展示) → SDK 结束会话 & 请求摘要', pts: ['后台录音直接依赖 UIBackgroundModes: audio（不依赖 Hidden PiP）；灵动岛 Live Activity 需系统授权且仅作状态展示、不负责保活。', '持续写入本地 WAV（异常退出可恢复已落盘部分）；有效心跳租约期间，外部键盘拒绝竞争开录。'] },
+  tone: { title: 'Tone 语气 & Self-Learning 自学习', badge: 'Services/API/Tone* + Shared/SelfLearning', flow: 'IOSAppMetadataStore → ToneSelectionSnapshotResolver → ToneSnapshotCommitGate (进程内防旧回包) | SelfLearningRuntime (Host+Keyboard) + ToneLearningLiveView', pts: ['Tone 学习生产页（ios-self-learning-tone 灰度）提供全局开关、查看改写证据与单条删除（生产 allowsRuleToggle: false，无单条规则开关）；服务端持有权威快照，CommitGate 防本进程内旧响应覆盖新快照。', '自学习语种确认卡 (LearnedLanguagePromptView) 挂载在键盘内，承载端为 Host + Keyboard，且与手动锁定的识别语言 SSOT 分别存储、按规则合并展示。'] },
+  clip: { title: 'Clipboard 剪贴板 & 常用语', badge: 'Shared/Clipboard', flow: 'Host ClipboardStore (500ms 锁) ↔ Keyboard 零写读取 (50ms 锁) + 0ms 非阻塞过期清理 + KeyboardClipboardRemoteSync 写盘', pts: ['「零写入」特指共享锁内的读取操作本身不写盘；若读到过期项，释放共享锁后会尝试 0ms 非阻塞清理，且键盘远端同步与置顶合并仍会加锁写盘。', '键盘侧全部加锁默认最多等 50ms，抢不到锁安全降级防卡顿 (#1126/#1132)。'] },
+  history: { title: 'History 历史 & Outbox', badge: 'Shared/History · SQLiteHistoryStore', flow: 'Host 听写 HTTP 竞速起跑 → 发前预落盘 persistRetryOutboxIfEligible → 失败则 PendingRecognitionRetryOutboxDrainer (前台/联网/鉴权就绪补传) → SQLiteHistoryStore', pts: ['Outbox 不是第 3 竞速通道，而是在符合条件的 Host 听写 HTTP 发前即预落盘（明确排除 Voice Edit 与 Notes 采集）。', '#1113 加固 SQLite 双进程初始化争用；历史保存受当前账号、空结果、Edit no-op 与保留上限边界约束。'] },
+  remote: { title: 'Remote Control 桌面远控', badge: 'Core/Remote + RemoteControlVM', flow: 'RemoteControlView ↔ RemoteControlViewModel ↔ RemoteWebSocketManager (/stt-remote-mobile) ↔ 按 routeTo 路由至在线桌面端', pts: ['手机连接远控服务 /stt-remote-mobile，按远端 routeTo 选择在线桌面设备或会话发送操作；RemoteConnectionRecoveryTests.swift 共 6,825 行专属重连恢复单测守卫。'] },
+  kbui: { title: 'Keyboard UI & 本地英文纠错', badge: 'KeyboardKit + LatinIME C++', flow: 'KeyboardKit (VC_MAIN_KK_RENDERER) → KeyboardUnifiedInputView → HeliBoardCorrectionEngine (C++ 候选查询与排序) + WaveformView (#1124)', pts: ['C++ 本地引擎执行英文拼写候选查询与排序；WaveformView 内置 CADisplayLink 停帧 watchdog 与备用 Timer 兜底。'] }
+};
+function showDom(k) {
+  document.querySelectorAll('#domChips .dchip').forEach(b => b.classList.toggle('active', b.dataset.d === k));
+  const d = DOMS[k]; if (!d) return;
+  document.getElementById('domDetail').innerHTML = `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-bottom:7px"><strong style="font-size:13.2px">${d.title}</strong><span class="pill blue">${d.badge}</span></div><div style="padding:7px 9px;border-radius:7px;background:var(--secondary,#f8fafc);border:1px solid var(--border,#e2e8f0);font-family:var(--font-mono,monospace);font-size:10.5px;margin-bottom:7px;line-height:1.48"><strong>数据流：</strong>${d.flow}</div><ul class="ul">${d.pts.map(p=>`<li>${p}</li>`).join('')}</ul>`;
+}
+
+const FEATURES = [
+  // Pillar 1: Core
+  { grp: 'core', cls: 'green', tag: '核心输入', name: '外部听写（Dictation & 键盘打字）', surface: 'Keyboard + Host',
+    tldr: '在微信、短信、邮件等外部 App 里点麦克风说话，自动转成润色好的文字上屏。',
+    bullets: [
+      '<strong>预期表现：</strong>外部 App 默认直走键盘 WebAudio 直录无需跳回主 App（<span class="code">#1175</span> 已退役灰度开关，WS 走独立连接池 <span class="code">#1159</span>；流式预览开启时边说边看预览），停止后经 WS 与 HTTP 并行竞速上屏（前台预算统一 25s + <span class="code">-1005</span> 500ms 快救 <span class="code">#1161</span>；真机门禁 Stop→Apply P90 &lt; 2.5s）。',
+      '<strong>容灾边界：</strong>仅启动期可恢复的 AudioContext 故障会释麦切回主 App；采音异常预存 <span class="code">.pendingRetry</span> 并报 <span class="code">failure_subreason</span>（<span class="code">#1175</span>）；Host 听写发前预落盘 Outbox；写后读回看不清则退转圈、<strong>已发写即停止自动重写</strong>。',
+      '<strong>键盘协同：</strong>内置本地 C++ 英文拼写候选查询与排序，支持打字、语音、剪贴板与 Flow 切换。'
+    ],
+    code: 'KVC+WebAudio · BackgroundRecordingService · TerminalPolicy' },
+  { grp: 'core', cls: 'green', tag: '核心输入', name: '语音改写（Voice Edit & 非盲删 Undo）', surface: 'Keyboard + Host',
+    tldr: '选中已写好的文字（或针对刚听写的内容），直接开口下指令让 AI 改语气、精简或翻译并原地替换。',
+    bullets: [
+      '<strong>预期表现：</strong>捕获选中区或上下文后发往后端重写（外部实时选区默认走键盘直录发 WAV，<span class="code">#1160</span> 补齐 6s head-start + 1x HTTP 救援与 32KB 流式分片；固定 <span class="code">stt_v2</span>、无流式预览），回到原输入框原地替换选中段落，支持一键 Undo/Redo。',
+      '<strong>防呆边界：</strong>请求意图强制锁定 <span class="code">mode="edit"</span>，不满足替换条件时拒写且绝不退化成普通插入；写入前校验 <span class="code">documentIdentifier</span> 防切框错删；Undo 走「快照事务 + 后缀核验删除」双非盲删路径（注：Voice Edit 明确不进 Outbox）。'
+    ],
+    code: 'VoiceEditPolicies · VoiceEditTransportPolicy · KVC+MutationUndoRedo' },
+
+  // Pillar 2: Growth
+  { grp: 'growth', cls: 'blue', tag: '激活教学', name: 'Onboarding 新手引导与首句激活', surface: 'Host App',
+    tldr: '带新用户走完 8 步冷启动闭环：麦克风权限 → 装键盘开完全访问 → 切到 VC 键盘 → 选语言 → 听写试录与结果 →（对照组）Edit 练习 → 完成。',
+    bullets: [
+      '<strong>预期表现：</strong>一步步引导且支持画中画实操动画（系统允许时演示如何在设置里开 Full Access），最后在内置练习框里跑通首次语音上屏。',
+      '<strong>关键边界：</strong>内置练习文档（<span class="code">OnboardingV2PracticeStep</span>）隔离于外部 WebKit 准入；<span class="code">#1141</span> 在 Host 层允许前台短点听写淘汰已离场旧代，在键盘层允许 Onboarding 练习在旧代隔离后原地替换，配合 <span class="code">#1142</span> 独立 E2E 门禁防卡死。'
+    ],
+    code: 'OnboardingFlowStepResolver · OnboardingV2PracticeView.swift · #1142' },
+  { grp: 'growth', cls: 'blue', tag: '激活教学', name: 'Edit Lessons 语音改写教学关卡', surface: 'Home 内嵌教学',
+    tldr: '在首页提供 4 节互动实战课（Edit Email / Make List / Change It / Type Anywhere），手把手教用户用语音改写并在外部 App 实战。',
+    bullets: [
+      '<strong>预期表现：</strong>前 3 课验证应用内改写、第 4 课验证外部 App 插入；按 4 阶段（起始 / 改写纠偏 / 录音 / 验证成功）推进进度，卡住时弹出切键盘引导或 <span class="code">CoachOverlay</span> 纠偏。',
+      '<strong>关键边界：</strong>每条验证结果按 <span class="code">resultID</span> 去重只触发一次成功反馈；奖励由后端任务（<span class="code">TutorialRewardService</span>）按进度单独领取；教学态与真实外部使用区分上报。'
+    ],
+    code: 'HomeTutorialModels.swift · HomeTutorialFlow.swift · TutorialRewardService.swift' },
+  { grp: 'growth', cls: 'blue', tag: '激活教学', name: '订阅付费（Paywall）& 裂变邀请（Referral）', surface: 'Host + Keyboard',
+    tldr: '管理免费每周额度提醒、Pro 会员订阅升级以及好友邀请拿奖励的商业化闭环。',
+    bullets: [
+      '<strong>预期表现：</strong>交付后按本次录音、账号与环境核对服务端额度，满足提醒条件时立即或延后展示升级入口（<span class="code">#1135</span> 经 Darwin 同步变更）；邀请资格与奖励任务由推荐服务（<span class="code">/api/my-referral</span>）单独下发。',
+      '<strong>关键边界：</strong>遵循 Fail-Closed——跨账号或环境错配显 <span class="code">unknown</span>；同账号刷新不完整时可暂时保留上次服务端确认的展示态并清除 quota，绝不把 Pro 用户误判成 Basic。'
+    ],
+    code: 'IAPPaywallView · SubscriptionUsageStore · ReferralService' },
+
+  // Pillar 3: Self-Learning
+  { grp: 'learn', cls: 'amber', tag: '自学习', name: 'Self-Learned Dictionary 自学习词典', surface: 'Keyboard + Host',
+    tldr: '展示服务端从日常纠错中学到的专有名词（人名、项目代号、术语），让你在键盘内一键确认或撤销，不用手动逐个录入。',
+    bullets: [
+      '<strong>预期表现：</strong>Host 分页拉取服务端新词，键盘在空闲时弹轻量提示（<span class="code">learned</span>），支持忽略、不再提示或一键 <span class="code">Undo</span> 撤销；功能关闭时也可按规则给出开启邀约（<span class="code">off</span>）。',
+      '<strong>防呆与隐私：</strong>点击 <span class="code">Undo</span> 向服务端发 <span class="code">DELETE</span>（遇 404 拉列表核对）并清空本地词典缓存；本地仅按提示类型存「不再提示」，生产客户端无本地词级 Tombstone（仅 Debug fixture，防重学依赖后端契约）。<span class="code">SelfLearningEvent</span> 走零正文协议（<span class="code">contentFreeTransport</span>）。'
+    ],
+    code: 'SelfLearningRuntime.swift · SelfLearningPreferenceStore · Dictionary' },
+  { grp: 'learn', cls: 'amber', tag: '自学习', name: 'Self-Learning Tone & 语种自适应', surface: 'Host + Keyboard',
+    tldr: '由服务端观察你在不同 App 里的改写习惯并提炼按 App 归类的语气规则，同时在键盘内轻量确认学到的常用语种。',
+    bullets: [
+      '<strong>预期表现：</strong>Host 规则页按 7 态模型展示（含 <span class="code">loading / rules / learning / paused / empty / unavailable / failed</span>），支持<strong>全局开启/暂停</strong>、点看真实前后对比证据（<span class="code">before → after</span>）及<strong>单条删除</strong>（生产页 <span class="code">allowsRuleToggle: false</span>，不提供单条开关）；键盘内直接弹出 <span class="code">LearnedLanguagePromptView</span> 确认或移除刚学到的语种。',
+      '<strong>关键边界：</strong>用 <span class="code">snapshotID</span> 拦住在途删除请求的过期回包；自学习语种与用户手动锁定的识别语言 SSOT 分别保存、按规则合并展示。'
+    ],
+    code: 'ToneLearningLiveView · ToneLearningPresentation · LearnedLanguagePromptView' },
+  { grp: 'learn', cls: 'amber', tag: '自学习', name: 'Tone 语气风格与一键分享导入', surface: 'Host + Keyboard',
+    tldr: '给不同 App 绑定不同说话风格（如邮件偏正式、聊天偏口语），并支持把带示例的非默认 Tone 生成链接分享给别人导入。',
+    bullets: [
+      '<strong>预期表现：</strong>切到目标外部 App 时键盘自动切换匹配语气；创建分享链接要求非默认 Tone 且含非空原文与润色示例，对方打开即可预览并导入。',
+      '<strong>关键边界：</strong>服务端持有权威快照，当前进程内通过 <span class="code">ToneSnapshotCommitGate</span> 用提交序号阻止旧响应覆盖新快照；Notes 编辑框只读展示 <span class="code">Default</span>（<span class="code">options: []</span>）。'
+    ],
+    code: 'ToneService · ToneShareService · ToneSnapshotCommitGate' },
+
+  // Pillar 4: Extended Workflows
+  { grp: 'ext', cls: 'purple', tag: '场景延伸', name: 'Meetings 会议长录音与摘要', surface: 'Host + 灵动岛',
+    tldr: '面向十几分钟到数小时的会议场景，一键持续录音、本地归档防丢并在会话结束后请求生成转写与纪要。',
+    bullets: [
+      '<strong>预期表现：</strong>依赖后台音频模式（<span class="code">UIBackgroundModes: audio</span>，非 PiP）后台稳定录制，系统授权时通过灵动岛（<span class="code">MeetingRecordingLiveActivity</span>，仅作展示）呈现状态；中断支持 Resume，停止后经 SDK 结束会话并请求生成摘要。',
+      '<strong>防呆边界：</strong>边录边持久化写入本地 WAV（<span class="code">MeetingWavArchive</span>），异常退出可恢复已写入部分；App Group 心跳麦克风租约有效期间，外部键盘拒绝竞争开录。'
+    ],
+    code: 'Features/Meetings/MeetingRuntime.swift · MeetingWavArchive · MeetingStore' },
+  { grp: 'ext', cls: 'purple', tag: '场景延伸', name: 'Notes 语音笔记 & Apple Watch 接力', surface: 'Host + Watch + Widget',
+    tldr: '随时随地用嘴记灵感和待办（支持手机 App、锁屏小组件与 Apple Watch 离线录），自动汇总进笔记。',
+    bullets: [
+      '<strong>预期表现：</strong>新建笔记撰写框（<span class="code">.composing(UUID)</span>）点麦写 3s 短时请求唤醒 Host 前台采集；已保存笔记编辑框（<span class="code">.editing</span>，无 UUID）点麦或长按空格走自宿主路由（<span class="code">webAudioEditor == .selfHost</span> → Host Track B，非扩展内录）。',
+      '<strong>手表接力：</strong>Apple Watch 离线录 <strong>16kHz 单声道 AAC (<span class="code">.m4a</span>)</strong>，经 <span class="code">WCSession</span> 传给 iPhone，由 <span class="code">WatchCaptureRelay</span> 转成 WAV 后上传转写并写入 Notes（区分待同步 / 转写失败 / 存笔记失败重试）。'
+    ],
+    code: 'NotesKeyboardField · IOSNotesStore · WatchCaptureTransfer · WatchCaptureRelay' },
+  { grp: 'ext', cls: 'purple', tag: '场景延伸', name: 'Clipboard 剪贴板 · History 找回 · Remote 远控', surface: 'Keyboard + Host',
+    tldr: '把高频复用（剪贴板/常用语）、异常兜底（历史记录与补传）和跨端协作（手机控电脑语音输入）串成闭环。',
+    bullets: [
+      '<strong>Clipboard &amp; 常用语：</strong>键盘内快速粘贴历史剪贴板和置顶短语；共享锁读操作零写盘（遇过期项释锁后做 0ms 非阻塞清理），键盘远端同步与置顶合并仍会写盘，全键盘加锁上限 50ms 争用降级（#1126/#1132）。',
+      '<strong>History &amp; Outbox：</strong>可找回当前账号已保存且在保留上限内的记录；符合条件的 Host 听写在 HTTP 竞速发前预落盘 Outbox（排除 Edit/Notes，#1113 加固 SQLite 争用）。',
+      '<strong>Remote Control：</strong>手机连接远控服务 <span class="code">/stt-remote-mobile</span>，按远端 <span class="code">routeTo</span> 选择在线桌面设备或会话发送操作。'
+    ],
+    code: 'Shared/Clipboard · SQLiteHistoryStore · RemoteWebSocketManager' }
+];
+
+let fmCat = 'ALL';
+function filterFM(cat) {
+  fmCat = cat;
+  document.querySelectorAll('#fmChips .dchip').forEach(b => b.classList.toggle('active', b.dataset.fm === cat));
+  const list = FEATURES.filter(f => cat === 'ALL' || f.grp === cat);
+  document.getElementById('fmCount').textContent = `显示 ${list.length} / ${FEATURES.length} 个 Feature`;
+  document.getElementById('fmGrid').innerHTML = list.map(f => `<div class="fcard ${f.cls}">
+    <div class="fcard-h">
+      <span class="fcard-name">${f.name}</span>
+      <span class="pill">${f.tag}</span>
+    </div>
+    <div class="fcard-tldr">${f.tldr}</div>
+    <ul class="fcard-ul">${f.bullets.map(b => `<li>${b}</li>`).join('')}</ul>
+    <div class="fcard-foot"><span>承载端：<strong>${f.surface}</strong></span><span class="code">${f.code}</span></div>
+  </div>`).join('');
+}
+
+
+function goDeepTab(id) {
+  const w = document.getElementById('rootW');
+  if (w.classList.contains('show-all')) toggleAll();
+  document.querySelectorAll('.dtab').forEach(b => b.classList.toggle('active', b.dataset.dt === id));
+  document.querySelectorAll('.deep-panel').forEach(p => p.classList.toggle('active', p.id === 'd-p-' + id));
+}
+function goDeepSub(group, svId, btn) {
+  const bar = document.getElementById('sub-' + group);
+  if (bar) bar.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const panel = document.getElementById('d-p-' + group);
+  if (panel) panel.querySelectorAll('.subview').forEach(sv => sv.classList.toggle('active', sv.id === 'sv-' + svId));
+}
+function setMode(mode) {
+  const w = document.getElementById('rootW');
+  if (w.classList.contains('show-all')) toggleAll();
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.m === mode));
+  document.getElementById('mode-share').classList.toggle('active', mode === 'share');
+  document.getElementById('mode-deep').classList.toggle('active', mode === 'deep');
+}
+showRt('kb_ui');
+showDom('notes');
+filterFM('ALL');
+
+
+function toggleTheme() {
+  const root = document.documentElement;
+  const cur = root.getAttribute('data-theme');
+  const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const next = cur ? (cur === 'dark' ? 'light' : 'dark') : (sysDark ? 'light' : 'dark');
+  root.setAttribute('data-theme', next);
+}
+
+</script>
+</body>
+</html>
